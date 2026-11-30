@@ -153,7 +153,6 @@ test('language radios are hidden if the Welsh language flag is not enabled', asy
   await mockBackend(page)
 
   await uploadAudioFlow(page, sampleMeeting)
-  await page.getByRole('button', { name: 'Generate summary' }).click()
 
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -183,7 +182,6 @@ test('Welsh flag shows language radios if flag enabled', async ({ page }) => {
   )
 
   await uploadAudioFlow(page, sampleMeeting)
-  await page.getByRole('button', { name: 'Generate summary' }).click()
 
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()

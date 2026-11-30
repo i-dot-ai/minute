@@ -91,7 +91,7 @@ export const IncompleteRecordingTableRow = ({
             </label>
           </div>
         </td>
-        <td className="govuk-table__cell govuk-!-padding-right-4 govuk-!-padding-top-3 govuk-!-padding-bottom-3 w-full">
+        <td className="govuk-table__cell govuk-!-padding-right-4 w-full">
           <div className="pl-1 sm:pl-0 md:gap-2 lg:flex lg:items-center lg:justify-between">
             <span className="hidden xl:block">Incomplete recording</span>
             <span className="govuk-visually-hidden block xl:hidden">

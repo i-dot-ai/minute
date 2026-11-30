@@ -10,12 +10,11 @@ from .base import ModelAdapter, StructuredOutputError
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
-STRUCTURED_OUTPUT_TOOL_NAME = "record_response"
-
-# Claude Sonnet 5.5 rejects forced tool use (toolChoice "any"/"tool" returns a 400), so structured_chat
-# offers the tool with toolChoice "auto", tells the model to call it, and checks that it did.
+# TODO(MIN-214): replace the tool with Bedrock's built-in structured output (outputConfig with a JSON schema).
+# MIN-214
+# That needs botocore 1.43+, and aioboto3 currently holds botocore at 1.37.
 STRUCTURED_OUTPUT_INSTRUCTION = (
-    f"Give your answer by calling the {STRUCTURED_OUTPUT_TOOL_NAME} tool exactly once. Do not reply with plain text."
+    "Give your answer by calling the record_response tool exactly once. Do not reply with plain text."
 )
 
 

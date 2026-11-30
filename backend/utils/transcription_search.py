@@ -28,7 +28,7 @@ _BLOCK_TAGS = {
     "section",
 }
 _IGNORED_TAGS = {"script", "style", "head", "template"}
-_PREVIEW_LIMITS = {"title": 1, "transcript": 3, "summary": 3, "speaker": 3}
+_PREVIEW_LIMITS = {"title": 1, "transcript": 3, "summary": 3, "speaker": 3, "keyword": 3}
 _SNIPPET_LENGTH = 100
 _CONTEXT_BEFORE = 30
 
@@ -137,7 +137,7 @@ def _speaker_sources(entries: list[DialogueEntry], patterns: list[re.Pattern[str
             )
 
 
-def matching_sources(
+def matching_sources(  # noqa: C901, PLR0912 # Keep source priority and matching together.
     transcription: Transcription, patterns: list[re.Pattern[str]], selected: set[TranscriptionSearchSource]
 ) -> Iterator[tuple[str, str, dict]]:
     title = transcription.title or ""
@@ -174,6 +174,13 @@ def matching_sources(
                         "end_time": entry["end_time"],
                     },
                 )
+
+    if "keyword" in selected and transcription.status == JobStatus.COMPLETED:
+        keywords = transcription.search_keywords or []
+        if _contains_all(keywords, patterns):
+            for keyword in keywords:
+                if any(pattern.search(keyword) for pattern in patterns):
+                    yield "keyword", keyword, {}
 
 
 def search_previews(

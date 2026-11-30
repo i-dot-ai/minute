@@ -19,12 +19,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.add_column("transcription", sa.Column("search_keywords", ARRAY(sa.Text()), nullable=True))
-    op.add_column(
-        "transcription",
-        sa.Column("search_keywords_generated", sa.Boolean(), nullable=False, server_default=sa.false()),
-    )
 
 
 def downgrade() -> None:
-    op.drop_column("transcription", "search_keywords_generated")
     op.drop_column("transcription", "search_keywords")

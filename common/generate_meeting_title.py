@@ -1,11 +1,16 @@
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, field_validator
 
 from common.database.postgres_models import DialogueEntry
 from common.llm.client import FastOrBestLLM, create_default_chatbot
 from common.prompts import get_meeting_title_prompt
-from common.types import TranscriptionKeyword, deduplicate_keywords
 
-_keyword_adapter = TypeAdapter(TranscriptionKeyword)
+_keyword_adapter = TypeAdapter(
+    Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00-\x1f\x7f]+$")
+    ]
+)
 
 
 class MeetingTitleResponse(BaseModel):
@@ -16,13 +21,14 @@ class MeetingTitleResponse(BaseModel):
     @classmethod
     def normalize_keywords(cls, keywords: list[str]) -> list[str]:
         # Azure OpenAI's structured output schema does not support length constraints.
-        valid = []
+        unique: dict[str, str] = {}
         for keyword in keywords:
             try:
-                valid.append(_keyword_adapter.validate_python(keyword))
+                phrase = " ".join(_keyword_adapter.validate_python(keyword).split())
             except ValidationError:
                 continue
-        return deduplicate_keywords(valid)
+            unique.setdefault(phrase.casefold(), phrase)
+        return list(unique.values())
 
 
 async def generate_meeting_title(transcript: list[DialogueEntry]) -> MeetingTitleResponse:

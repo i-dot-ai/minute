@@ -52,14 +52,13 @@ def update_in_progress(transcription_id: UUID, **values) -> bool:
 
 
 def set_generated_title_and_keywords(transcription: Transcription, title: str, keywords: list[str]) -> bool:
-    """Fill missing metadata only; a supplied title or explicitly empty keyword list is preserved."""
+    """Fill missing metadata only; preserve supplied titles and previously generated keywords."""
     title_column = col(Transcription.title)
     keywords_column = col(Transcription.search_keywords)
     keywords_missing = keywords_column.is_(None)
     missing = keywords_missing
     values: dict[str, ColumnElement] = {
         "search_keywords": func.coalesce(keywords_column, literal(keywords, type_=keywords_column.type)),
-        "search_keywords_generated": or_(keywords_missing, col(Transcription.search_keywords_generated)),
     }
     if title:
         title_missing = or_(title_column.is_(None), title_column == "")

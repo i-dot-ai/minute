@@ -18,7 +18,6 @@ import {
   createUserTemplateUserTemplatesPost,
   deleteMinuteMinutesMinuteIdDelete,
   deleteMinuteVersionMinuteVersionsMinuteVersionIdDelete,
-  deleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDelete,
   deleteTranscriptionTranscriptionsTranscriptionIdDelete,
   deleteUserTemplateUserTemplatesTemplateIdDelete,
   duplicateUserTemplateUserTemplatesTemplateIdDuplicatePost,
@@ -37,10 +36,8 @@ import {
   healthcheckHealthcheckGet,
   listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGet,
   listMinuteVersionsMinutesMinuteIdVersionsGet,
-  listTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGet,
   listTranscriptionsTranscriptionsGet,
   type Options,
-  replaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPut,
   retryTranscriptionTranscriptionsTranscriptionIdRetryPost,
   saveTranscriptionTranscriptionsTranscriptionIdPatch,
   searchTranscriptionsTranscriptionsSearchGet,
@@ -71,9 +68,6 @@ import type {
   DeleteMinuteMinutesMinuteIdDeleteResponse,
   DeleteMinuteVersionMinuteVersionsMinuteVersionIdDeleteData,
   DeleteMinuteVersionMinuteVersionsMinuteVersionIdDeleteError,
-  DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteData,
-  DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteError,
-  DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteResponse,
   DeleteTranscriptionTranscriptionsTranscriptionIdDeleteData,
   DeleteTranscriptionTranscriptionsTranscriptionIdDeleteError,
   DeleteTranscriptionTranscriptionsTranscriptionIdDeleteResponse,
@@ -123,15 +117,9 @@ import type {
   ListMinuteVersionsMinutesMinuteIdVersionsGetData,
   ListMinuteVersionsMinutesMinuteIdVersionsGetError,
   ListMinuteVersionsMinutesMinuteIdVersionsGetResponse,
-  ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData,
-  ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetError,
-  ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponse,
   ListTranscriptionsTranscriptionsGetData,
   ListTranscriptionsTranscriptionsGetError,
   ListTranscriptionsTranscriptionsGetResponse,
-  ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutData,
-  ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutError,
-  ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutResponse,
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostData,
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostError,
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostResponse,
@@ -442,10 +430,10 @@ export const searchTranscriptionsTranscriptionsSearchGetQueryKey = (
  *
  * Search selected sources within the current user's transcriptions.
  *
- * Keywords are literal, case-insensitive substrings; they can span transcript entries,
+ * Search terms are literal, case-insensitive substrings; they can span transcript entries or AI keywords,
  * but cannot be combined across sources, speaker labels or summary versions.
  * Speakers match stored labels, not mentions in speech. Results rank title, speaker,
- * summary, then transcript, newest first within each rank.
+ * summary, transcript, then AI keyword, newest first within each rank.
  */
 export const searchTranscriptionsTranscriptionsSearchGetOptions = (
   options: Options<SearchTranscriptionsTranscriptionsSearchGetData>
@@ -478,10 +466,10 @@ export const searchTranscriptionsTranscriptionsSearchGetInfiniteQueryKey = (
  *
  * Search selected sources within the current user's transcriptions.
  *
- * Keywords are literal, case-insensitive substrings; they can span transcript entries,
+ * Search terms are literal, case-insensitive substrings; they can span transcript entries or AI keywords,
  * but cannot be combined across sources, speaker labels or summary versions.
  * Speakers match stored labels, not mentions in speech. Results rank title, speaker,
- * summary, then transcript, newest first within each rank.
+ * summary, transcript, then AI keyword, newest first within each rank.
  */
 export const searchTranscriptionsTranscriptionsSearchGetInfiniteOptions = (
   options: Options<SearchTranscriptionsTranscriptionsSearchGetData>
@@ -721,120 +709,6 @@ export const getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecording
           options
         ),
     })
-
-/**
- * Delete Transcription Keywords
- *
- * Clear the keyword list.
- */
-export const deleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteMutation =
-  (
-    options?: Partial<
-      Options<DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteData>
-    >
-  ): UseMutationOptions<
-    DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteResponse,
-    DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteError,
-    Options<DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteData>
-  > => {
-    const mutationOptions: UseMutationOptions<
-      DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteResponse,
-      DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteError,
-      Options<DeleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDeleteData>
-    > = {
-      mutationFn: async (fnOptions) => {
-        const { data } =
-          await deleteTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsDelete(
-            {
-              ...options,
-              ...fnOptions,
-              throwOnError: true,
-            }
-          )
-        return data
-      },
-    }
-    return mutationOptions
-  }
-
-export const listTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetQueryKey =
-  (
-    options: Options<ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData>
-  ) =>
-    createQueryKey(
-      'listTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGet',
-      options
-    )
-
-/**
- * List Transcription Keywords
- *
- * List the search keywords for a transcription owned by the current user.
- */
-export const listTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetOptions =
-  (
-    options: Options<ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData>
-  ) =>
-    queryOptions<
-      ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponse,
-      ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetError,
-      ListTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponse,
-      ReturnType<
-        typeof listTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetQueryKey
-      >
-    >({
-      queryFn: async ({ queryKey, signal }) => {
-        const { data } =
-          await listTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGet(
-            {
-              ...options,
-              ...queryKey[0],
-              signal,
-              throwOnError: true,
-            }
-          )
-        return data
-      },
-      queryKey:
-        listTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetQueryKey(
-          options
-        ),
-    })
-
-/**
- * Replace Transcription Keywords
- *
- * Create or replace the entire keyword list.
- */
-export const replaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutMutation =
-  (
-    options?: Partial<
-      Options<ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutData>
-    >
-  ): UseMutationOptions<
-    ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutResponse,
-    ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutError,
-    Options<ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutData>
-  > => {
-    const mutationOptions: UseMutationOptions<
-      ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutResponse,
-      ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutError,
-      Options<ReplaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPutData>
-    > = {
-      mutationFn: async (fnOptions) => {
-        const { data } =
-          await replaceTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsPut(
-            {
-              ...options,
-              ...fnOptions,
-              throwOnError: true,
-            }
-          )
-        return data
-      },
-    }
-    return mutationOptions
-  }
 
 export const getUserUsersMeGetQueryKey = (
   options?: Options<GetUserUsersMeGetData>

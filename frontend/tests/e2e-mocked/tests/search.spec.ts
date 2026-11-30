@@ -23,6 +23,20 @@ const MATCHES: Record<string, TranscriptionSearchMatch[]> = {
       highlights: [{ start: 0, end: 15 }],
     },
   ],
+  success: [
+    {
+      source: 'title',
+      snippet: 'Student Success',
+      snippet_start: 7,
+      highlights: [{ start: 8, end: 15 }],
+    },
+    {
+      source: 'keyword',
+      snippet: 'student success',
+      snippet_start: 0,
+      highlights: [{ start: 8, end: 15 }],
+    },
+  ],
   'speaker 3': [
     {
       source: 'speaker',
@@ -53,6 +67,49 @@ const MATCHES: Record<string, TranscriptionSearchMatch[]> = {
       highlights: [{ start: 31, end: 42 }],
       minute_id: meeting1Minutes[0].id,
       minute_version_id: meeting1Versions[0].id,
+    },
+    {
+      source: 'keyword',
+      snippet: 'absenteeism',
+      snippet_start: 0,
+      highlights: [{ start: 0, end: 11 }],
+    },
+  ],
+  procurement: [
+    {
+      source: 'keyword',
+      snippet: 'procurement',
+      snippet_start: 0,
+      highlights: [{ start: 0, end: 11 }],
+    },
+  ],
+  'procurement retention': [
+    {
+      source: 'keyword',
+      snippet: 'procurement',
+      snippet_start: 0,
+      highlights: [{ start: 0, end: 11 }],
+    },
+    {
+      source: 'keyword',
+      snippet: 'records retention',
+      snippet_start: 0,
+      highlights: [{ start: 8, end: 17 }],
+    },
+  ],
+  'pancake breakfast topic': [
+    {
+      source: 'transcript',
+      snippet: 'like a pancake breakfast topic to encourage',
+      snippet_start: 100,
+      highlights: [{ start: 7, end: 30 }],
+      entry_index: 1,
+    },
+    {
+      source: 'keyword',
+      snippet: 'pancake breakfast topic',
+      snippet_start: 0,
+      highlights: [{ start: 0, end: 23 }],
     },
   ],
 }
@@ -164,6 +221,69 @@ test('a search term in the summary finds the meeting', async ({ page }) => {
   const row = page.getByRole('row', { name: meetingTitle })
   await expect(row).toBeVisible()
   await expect(row.locator('strong')).toHaveText('absenteeism')
+  await expect(row.getByText(/^Themes?:/)).toHaveCount(0)
+})
+
+test('an AI keyword match is labelled without implying a transcript excerpt', async ({
+  page,
+}) => {
+  await page.goto('/transcriptions')
+  await searchFor(page, 'procurement')
+
+  const row = page.getByRole('row', { name: meetingTitle })
+  const topic = row.getByText('Theme: procurement', { exact: true })
+  await expect(topic).toBeVisible()
+  await expect(topic.locator('strong')).toHaveText('procurement')
+  await expect(row.getByRole('link', { name: meetingTitle })).toHaveAttribute(
+    'href',
+    `/transcriptions/${meeting.id}`
+  )
+})
+
+test('a query spanning multiple AI keywords shows each matching topic', async ({
+  page,
+}) => {
+  await page.goto('/transcriptions')
+  await searchFor(page, 'procurement retention')
+
+  const row = page.getByRole('row', { name: meetingTitle })
+  const topics = row.getByText('Themes: procurement, records retention', {
+    exact: true,
+  })
+  await expect(topics).toBeVisible()
+  await expect(topics.locator('strong')).toHaveText([
+    'procurement',
+    'retention',
+  ])
+})
+
+test('themes are hidden when a transcript excerpt also matches', async ({
+  page,
+}) => {
+  await page.goto('/transcriptions')
+  await searchFor(page, 'pancake breakfast topic')
+
+  const row = page.getByRole('row', { name: meetingTitle })
+  const matches = row
+    .locator('p')
+    .filter({ hasText: 'pancake breakfast topic' })
+  await expect(matches).toHaveText([
+    '…like a pancake breakfast topic to encourage...',
+  ])
+  await expect(matches.locator('strong')).toHaveText('pancake breakfast topic')
+  await expect(row.getByText(/^Themes?:/)).toHaveCount(0)
+})
+
+test('themes are hidden when the title also matches', async ({ page }) => {
+  await page.goto('/transcriptions')
+  await searchFor(page, 'success')
+
+  const row = page.getByRole('row', { name: meetingTitle })
+  await expect(
+    row.getByRole('link', { name: meetingTitle }).locator('strong')
+  ).toHaveText('Success')
+  await expect(row.getByText(/^Themes?:/)).toHaveCount(0)
+  await expect(row.locator('strong')).toHaveText('Success')
 })
 
 test('a search with no matches shows the no results message', async ({

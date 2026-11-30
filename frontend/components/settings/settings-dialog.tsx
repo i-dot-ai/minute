@@ -99,7 +99,10 @@ export function SettingsDialog({ user }: { user: GetUserResponse }) {
             >
               <div id="dataRetention-hint" className="govuk-hint">
                 After this period the transcriptions, minutes and audio
-                recording will be permanently deleted.
+                recording will be permanently deleted. This applies to your
+                personal content; content you save to an organisation may be
+                kept for a shorter period if the organisation sets a stricter
+                limit.
               </div>
               <div
                 ref={radiosRef}

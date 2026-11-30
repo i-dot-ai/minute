@@ -10,7 +10,6 @@ import pytest
 from pydantic import BaseModel
 
 from common.llm.adapters.bedrock import (
-    STRUCTURED_OUTPUT_TOOL_NAME,
     BedrockModelAdapter,
     StructuredOutputError,
 )
@@ -98,7 +97,7 @@ async def test_structured_chat_validates_tool_input():
             {
                 "toolUse": {
                     "toolUseId": "t1",
-                    "name": STRUCTURED_OUTPUT_TOOL_NAME,
+                    "name": "record_response",
                     "input": {"color": "red", "bedrooms": 3},
                 }
             },
@@ -110,7 +109,7 @@ async def test_structured_chat_validates_tool_input():
     assert result == House(color="red", bedrooms=3)
     tool_config = adapter._converse.await_args.kwargs["tool_config"]
     tool_spec = tool_config["tools"][0]["toolSpec"]
-    assert tool_spec["name"] == STRUCTURED_OUTPUT_TOOL_NAME
+    assert tool_spec["name"] == "record_response"
     assert tool_spec["inputSchema"]["json"] == House.model_json_schema()
     # Claude Sonnet 5.5 rejects forced tool choice, so the tool is offered with auto.
     assert tool_config["toolChoice"] == {"auto": {}}

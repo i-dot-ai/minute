@@ -111,7 +111,7 @@ class BedrockModelAdapter(ModelAdapter):
             "tools": [
                 {
                     "toolSpec": {
-                        "name": STRUCTURED_OUTPUT_TOOL_NAME,
+                        "name": "record_response",
                         "description": f"Record the response as a {response_format.__name__}.",
                         "inputSchema": {"json": response_format.model_json_schema()},
                     }
@@ -126,8 +126,5 @@ class BedrockModelAdapter(ModelAdapter):
         for block in self._content_blocks(response):
             if "toolUse" in block:
                 return response_format.model_validate(block["toolUse"]["input"])
-        msg = (
-            f"{self._model_id} did not call the {STRUCTURED_OUTPUT_TOOL_NAME} tool "
-            f"(stop_reason: {response.get('stopReason')})"
-        )
+        msg = f"{self._model_id} did not call the record_response tool " f"(stop_reason: {response.get('stopReason')})"
         raise StructuredOutputError(msg)

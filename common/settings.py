@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     # LLM: which provider serves the calls, and how many run at once
     LLM_PROVIDER: Literal["bedrock", "gemini"] = Field(
         description="Which provider serves LLM calls. Gemini is the fallback if Bedrock has problems; deployed "
-        "environments read this from SSM, so it can be switched without a release.",
+        "environments set this in terraform/ecs.tf, so switching takes a reviewed release.",
         default="bedrock",
     )
     LLM_MAX_CONCURRENCY: int = Field(

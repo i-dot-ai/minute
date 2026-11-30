@@ -76,12 +76,15 @@ def create_chatbot(provider: str, model_name: str, temperature: float = DEFAULT_
     return ChatBot(adapter)
 
 
-def get_chatbot(tier: ModelTier) -> ChatBot:
-    """A ChatBot for the tier's model on the provider set by LLM_PROVIDER."""
+def model_for(tier: ModelTier) -> str:
+    """The model that serves this tier on the provider set by LLM_PROVIDER."""
     settings = get_settings()
     primary = tier == ModelTier.PRIMARY
     if settings.LLM_PROVIDER == "gemini":
-        model = settings.GEMINI_PRIMARY_MODEL if primary else settings.GEMINI_LIGHTWEIGHT_MODEL
-    else:
-        model = settings.BEDROCK_PRIMARY_MODEL if primary else settings.BEDROCK_LIGHTWEIGHT_MODEL
-    return create_chatbot(settings.LLM_PROVIDER, model)
+        return settings.GEMINI_PRIMARY_MODEL if primary else settings.GEMINI_LIGHTWEIGHT_MODEL
+    return settings.BEDROCK_PRIMARY_MODEL if primary else settings.BEDROCK_LIGHTWEIGHT_MODEL
+
+
+def get_chatbot(tier: ModelTier) -> ChatBot:
+    """A ChatBot for the tier's model on the provider set by LLM_PROVIDER."""
+    return create_chatbot(get_settings().LLM_PROVIDER, model_for(tier))

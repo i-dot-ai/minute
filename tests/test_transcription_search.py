@@ -197,7 +197,7 @@ async def test_search_ranks_sources_before_date_and_paginates(
         previews.reset_mock()
         expected_page = expected[(page - 1) * page_size : page * page_size]
         # The page fetch returns date order, which can differ from source rank order.
-        page_rows = [row for row in rows if row.id in expected_page and row.id != deleted_id]
+        page_rows = [(row, False) for row in rows if row.id in expected_page and row.id != deleted_id]
         results = batches + ([page_rows] if expected_page else [])
         session = SimpleNamespace(exec=AsyncMock(side_effect=[SimpleNamespace(all=lambda b=b: b) for b in results]))
         user = User(data_retention_days=None)

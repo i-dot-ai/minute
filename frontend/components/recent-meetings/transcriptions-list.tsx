@@ -112,7 +112,7 @@ function TranscriptionTableRow({
           </div>
         </div>
       </td>
-      <td className="govuk-table__cell govuk-!-padding-right-1 govuk-!-padding-top-3 govuk-!-padding-bottom-3 w-full">
+      <td className="govuk-table__cell govuk-!-padding-right-1 w-full">
         {editing ? (
           <RenameTitleInput
             transcription={transcription}
@@ -167,13 +167,13 @@ function TranscriptionTableRow({
           </>
         )}
       </td>
-      <td className="govuk-table__cell govuk-!-padding-top-3 govuk-!-padding-bottom-3 hidden whitespace-nowrap md:table-cell">
+      <td className="govuk-table__cell hidden whitespace-nowrap md:table-cell">
         <span className="govuk-body-s govuk-!-margin-0">{date}</span>
       </td>
-      <td className="govuk-table__cell govuk-!-padding-left-4 govuk-!-padding-right-4 govuk-!-padding-top-3 govuk-!-padding-bottom-3 hidden whitespace-nowrap lg:table-cell">
+      <td className="govuk-table__cell govuk-!-padding-left-4 govuk-!-padding-right-4 hidden whitespace-nowrap lg:table-cell">
         <StatusTagList transcription={transcription} />
       </td>
-      <td className="govuk-table__cell govuk-!-padding-right-1 govuk-!-padding-top-3 govuk-!-padding-bottom-3 whitespace-nowrap">
+      <td className="govuk-table__cell govuk-!-padding-right-1 whitespace-nowrap">
         <div className="flex items-center justify-end gap-2">
           {!isTranscriptionProcessing(transcription.status) && (
             <RenameButton

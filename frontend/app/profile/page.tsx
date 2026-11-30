@@ -1,16 +1,21 @@
 'use client'
 
 import { ChangeNameDialog } from '@/components/header/change-name-dialog'
-import ProfileAvatar from '@/components/profile-avatar'
+import { getMyOrganisationsUsersMeOrganisationsGetOptions } from '@/lib/client/@tanstack/react-query.gen'
 import { SettingsDialog } from '@/components/settings/settings-dialog'
 import { getUserUsersMeGetOptions } from '@/lib/client/@tanstack/react-query.gen'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
+import Link from 'next/link'
 
 export default function ProfilePage() {
   const { data: user } = useQuery({ ...getUserUsersMeGetOptions() })
+  const { data: organisations } = useQuery({
+    ...getMyOrganisationsUsersMeOrganisationsGetOptions(),
+  })
   const [nameDialogOpen, setNameDialogOpen] = useState(false)
+  const organisation = organisations?.orgs ? organisations.orgs[0] : null
 
   return (
     <>
@@ -41,7 +46,10 @@ export default function ProfilePage() {
                   </thead>
                   <tbody className="govuk-table__body">
                     <tr className="govuk-table__row">
-                      <th scope="row" className="govuk-table__header">
+                      <th
+                        scope="row"
+                        className="govuk-table__header align-middle!"
+                      >
                         Name
                       </th>
                       <td className="govuk-table__cell">{user.display_name}</td>
@@ -59,7 +67,10 @@ export default function ProfilePage() {
                       </td>
                     </tr>
                     <tr className="govuk-table__row">
-                      <th scope="row" className="govuk-table__header">
+                      <th
+                        scope="row"
+                        className="govuk-table__header align-middle!"
+                      >
                         Email
                       </th>
                       <td className="govuk-table__cell break-all">
@@ -67,6 +78,35 @@ export default function ProfilePage() {
                       </td>
                       <td className="govuk-table__cell">-</td>
                     </tr>
+                    {organisation ? (
+                      <tr className="govuk-table__row">
+                        <th
+                          scope="row"
+                          className="govuk-table__header align-middle!"
+                        >
+                          Organisation
+                        </th>
+                        <td className="govuk-table__cell break-all">
+                          {organisation.name}
+                        </td>
+                        <td className="govuk-table__cell">
+                          {organisation.roles.includes('permissions_admin') ? (
+                            <>
+                              <Link
+                                className="govuk-link govuk-link--no-underline govuk-link--no-visited-state"
+                                href="/organisation"
+                              >
+                                Go to organisation settings
+                              </Link>
+                            </>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                      </tr>
+                    ) : (
+                      <></>
+                    )}
                   </tbody>
                 </table>
                 <table
@@ -89,7 +129,10 @@ export default function ProfilePage() {
                   </thead>
                   <tbody className="govuk-table__body">
                     <tr className="govuk-table__row">
-                      <th scope="row" className="govuk-table__header">
+                      <th
+                        scope="row"
+                        className="govuk-table__header align-middle!"
+                      >
                         Data retention period
                       </th>
                       <td className="govuk-table__cell">

@@ -66,6 +66,28 @@ run_watch:
 stop:
 	docker compose down
 
+# Local-only: put the dummy local user (common/auth.py) in a test org via raw SQL.
+LOCAL_EMAIL = name.surname@domain.gov.uk
+LOCAL_ORG = Minute Test Org
+LOCAL_PSQL = docker compose exec -T db psql -U $(POSTGRES_USER) -d $(POSTGRES_DB) -v ON_ERROR_STOP=1 -c
+
+.PHONY: local_user_org_admin local_user_org_member_only remove_local_user_org
+
+local_user_org_admin: ROLES = jsonb_build_array('member','permissions_admin')
+local_user_org_member_only: ROLES = jsonb_build_array('member')
+local_user_org_admin local_user_org_member_only:
+	$(LOCAL_PSQL) "\
+	insert into \"user\" (email) values ('$(LOCAL_EMAIL)') on conflict do nothing; \
+	insert into organisation (name) select '$(LOCAL_ORG)' \
+	  where not exists (select 1 from organisation where name = '$(LOCAL_ORG)'); \
+	insert into membership (user_id, org_id, is_active, roles) \
+	  select u.id, o.id, true, $(ROLES) from \"user\" u, organisation o \
+	  where u.email = '$(LOCAL_EMAIL)' and o.name = '$(LOCAL_ORG)' \
+	  on conflict (user_id, org_id) do update set roles = excluded.roles, is_active = true;"
+
+remove_local_user_org:
+	$(LOCAL_PSQL) "delete from organisation where name = '$(LOCAL_ORG)';"
+
 
 .PHONY: generate_aws_diagram
 generate_aws_diagram:

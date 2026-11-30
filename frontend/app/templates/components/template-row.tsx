@@ -70,13 +70,13 @@ export function TemplateTableRow({
         isHighlighted && 'template-row--just-duplicated'
       )}
     >
-      <td className="govuk-table__cell hidden sm:table-cell">
+      <td className="govuk-table__cell govuk-!-padding-top-1 govuk-!-padding-bottom-1 hidden sm:table-cell">
         {template.isSystem ? (
           <div className="govuk-!-margin-left-2">-</div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="govuk-!-padding-left-1 flex items-center gap-2">
             <div
-              className="govuk-checkboxes govuk-checkboxes--small govuk-checkboxes--subtle"
+              className="govuk-checkboxes govuk-checkboxes--small govuk-checkboxes--subtle relative flex"
               data-module="govuk-checkboxes"
             >
               <input
@@ -114,7 +114,7 @@ export function TemplateTableRow({
         </Link>
       </td>
       <td className="govuk-table__cell whitespace-nowrap">
-        <div className="govuk-!-padding-top-2 govuk-!-padding-bottom-2 govuk-!-padding-right-4 flex items-center">
+        <div className="govuk-!-padding-right-4 flex items-center">
           <TemplateTypeTag template={template} />
         </div>
       </td>

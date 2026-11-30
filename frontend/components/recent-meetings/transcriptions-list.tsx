@@ -22,6 +22,7 @@ function MatchSnippet({ match }: { match: TranscriptionSearchMatch }) {
   let offset = 0
   return (
     <>
+      {match.source === 'speaker' ? 'Speaker: ' : ''}
       {match.snippet_start > 0 && '…'}
       {match.highlights.map(({ start, end }) => {
         const before = match.snippet.slice(offset, start)
@@ -34,6 +35,7 @@ function MatchSnippet({ match }: { match: TranscriptionSearchMatch }) {
         )
       })}
       {match.snippet.slice(offset)}
+      {match.source === 'summary' || match.source === 'transcript' ? '...' : ''}
     </>
   )
 }
@@ -149,7 +151,6 @@ function TranscriptionTableRow({
             {searchMatch && (
               <p className="govuk-body-s govuk-!-margin-bottom-0 govuk-!-margin-top-1">
                 <MatchSnippet match={searchMatch} />
-                ...
               </p>
             )}
             {!searchMatch && !titleMatch && !!keywordMatches?.length && (

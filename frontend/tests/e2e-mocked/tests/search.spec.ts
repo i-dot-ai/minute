@@ -203,6 +203,9 @@ test('a search term in the speaker finds the meeting', async ({ page }) => {
   const row = page.getByRole('row', { name: meetingTitle })
   await expect(row).toBeVisible()
   await expect(row.locator('strong')).toHaveText('Speaker 3')
+  await expect(row.locator('p').filter({ hasText: 'Speaker 3' })).toHaveText(
+    'Speaker: Speaker 3'
+  )
 })
 
 test('a search term in the transcript finds the meeting', async ({ page }) => {

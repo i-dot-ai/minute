@@ -21,6 +21,8 @@ locals {
     "STT_MAX_CONCURRENCY" : local.STT_MAX_CONCURRENCY
     "TEMPORAL_ADDRESS" : "temporal.${local.name}-internal:7233"
     "TEMPORAL_NAMESPACE" : "default"
+    # Switching to "gemini" sends meeting content to Google instead of AWS: check with IG first.
+    "LLM_PROVIDER"              = "bedrock"
     "BEDROCK_PRIMARY_MODEL"     = local.bedrock_inference_profile_id
     "BEDROCK_LIGHTWEIGHT_MODEL" = local.bedrock_inference_profile_id
     "LINEAR_TEAM_ID"            = "9d22ea41-d2da-4fa9-be1e-f45ca9f6a170"

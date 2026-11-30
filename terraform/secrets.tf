@@ -39,12 +39,6 @@ locals {
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
     {
-      # LLM provider: "bedrock", or "gemini" as the fallback. To switch, update this value in SSM and
-      # force a new worker deployment; no release needed (values here are ignored after creation).
-      name  = "LLM_PROVIDER"
-      value = "bedrock"
-    },
-    {
       name  = "GOOGLE_APPLICATION_CREDENTIALS_BASE64"
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
@@ -109,7 +103,6 @@ locals {
     "POSTGRES_PASSWORD",
     "SENTRY_DSN",
     "POSTHOG_API_KEY",
-    "LLM_PROVIDER",
     "AZURE_SPEECH_KEY",
     "AZURE_SPEECH_REGION",
     "AZURE_SPEECH_FALLBACK_1_KEY",

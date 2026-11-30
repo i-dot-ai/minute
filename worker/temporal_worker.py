@@ -26,6 +26,7 @@ from temporalio.runtime import Runtime, TelemetryConfig
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Worker
 
+from common.llm.client import ModelTier, model_for
 from common.sentry import init_sentry
 from common.settings import Settings, get_settings
 from common.workflows import activities
@@ -172,6 +173,12 @@ async def _run_workers(settings: Settings, client: Client, ready: asyncio.Event)
         settings.STT_MAX_CONCURRENCY,
         LLM_TASK_QUEUE,
         llm_cap,
+    )
+    logger.info(
+        "LLM provider: %s, primary model: %s, lightweight model: %s",
+        settings.LLM_PROVIDER,
+        model_for(ModelTier.PRIMARY),
+        model_for(ModelTier.LIGHTWEIGHT),
     )
 
     stop = asyncio.Event()

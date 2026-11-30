@@ -9,10 +9,12 @@ from sqlalchemy import tuple_, update
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from backend.api.dependencies import SQLSessionDep, UserDep
 from backend.utils import temporal
 from backend.utils.get_file_s3_key import get_file_s3_key
+from backend.utils.semantic_search import embed_query, related_keywords
 from backend.utils.transcription_search import matching_sources, search_patterns, search_previews
 from common.database.postgres_models import (
     JobStatus,
@@ -37,6 +39,7 @@ from common.types import (
     TranscriptionMetadata,
     TranscriptionPatchRequest,
     TranscriptionRetryRequest,
+    TranscriptionSearchMatch,
     TranscriptionSearchResult,
     TranscriptionSearchSource,
 )
@@ -170,7 +173,7 @@ async def list_transcriptions(
 
 
 @transcriptions_router.get("/transcriptions/search", response_model=PaginatedTranscriptionSearchResponse)
-async def search_transcriptions(  # noqa: C901 # Keep matching and page validation together.
+async def search_transcriptions(  # noqa: C901, PLR0912, PLR0915 # Keep both search passes and pagination together.
     session: SQLSessionDep,
     current_user: UserDep,
     response: Response,
@@ -189,6 +192,7 @@ async def search_transcriptions(  # noqa: C901 # Keep matching and page validati
     but cannot be combined across sources, speaker labels or summary versions.
     Speakers match stored labels, not mentions in speech. Results rank title, speaker,
     summary, transcript, then AI keyword, newest first within each rank.
+    If no literal matches exist and keywords are selected, expand to related themes above 0.60 cosine similarity.
     """
     response.headers["Cache-Control"] = "private, no-store"
     patterns = search_patterns(search)
@@ -236,13 +240,52 @@ async def search_transcriptions(  # noqa: C901 # Keep matching and page validati
         ).limit(SEARCH_BATCH_SIZE)
 
     ranked_ids = [transcription_id for source_ids in ids_by_source.values() for transcription_id in source_ids]
+    query_vector = None
+    if not ranked_ids and TranscriptionSearchSource.KEYWORD in selected:
+        # shortcut: embed per request; persist vectors only when measured fallback latency warrants it.
+        keyword_statement = (
+            select(Transcription.id, Transcription.search_keywords)
+            .where(
+                *filters,
+                Transcription.status == JobStatus.COMPLETED,
+                func.cardinality(Transcription.search_keywords) > 0,
+            )
+            .order_by(col(Transcription.created_datetime).desc(), col(Transcription.id).desc())
+            .execution_options(yield_per=SEARCH_BATCH_SIZE)
+        )
+        related_ids = []
+        async for transcription_id, keywords in await session.stream(keyword_statement):
+            if query_vector is None:
+                try:
+                    query_vector = await run_in_threadpool(embed_query, search)
+                except Exception:
+                    logger.exception("Theme search model unavailable; keeping literal search results")
+                    break
+            related = await run_in_threadpool(related_keywords, query_vector, keywords)
+            if related:
+                related_ids.append((transcription_id, related[0][1]))
+        # Stable sorting preserves newest-first order for equal similarities.
+        ranked_ids = [tid for tid, _ in sorted(related_ids, key=lambda row: row[1], reverse=True)]
+    expanded_search = bool(ranked_ids) and query_vector is not None
     page_ids = ranked_ids[result_offset : result_offset + page_size]
     page_order = {transcription_id: index for index, transcription_id in enumerate(page_ids)}
     page_statement = statement.where(col(Transcription.id).in_(page_ids)).execution_options(populate_existing=True)
     page_transcriptions = (await session.exec(page_statement)).all() if page_ids else []
     items = []
     for transcription in sorted(page_transcriptions, key=lambda transcription: page_order[transcription.id]):
-        matches, truncated = search_previews(matching_sources(transcription, patterns, selected), patterns)
+        if expanded_search:
+            if transcription.status != JobStatus.COMPLETED:
+                continue
+            related = await run_in_threadpool(related_keywords, query_vector, transcription.search_keywords or [])
+            matches = [
+                TranscriptionSearchMatch(
+                    source=TranscriptionSearchSource.KEYWORD, snippet=keyword, snippet_start=0, highlights=[]
+                )
+                for keyword, _ in related[:3]
+            ]
+            truncated = len(related) > 3  # noqa: PLR2004 # Same keyword preview limit as literal search.
+        else:
+            matches, truncated = search_previews(matching_sources(transcription, patterns, selected), patterns)
         if not matches:
             continue
         items.append(
@@ -262,6 +305,7 @@ async def search_transcriptions(  # noqa: C901 # Keep matching and page validati
     total_count = len(ranked_ids)
     return PaginatedTranscriptionSearchResponse(
         items=items,
+        expanded_search=expanded_search,
         total_count=total_count,
         page=page,
         page_size=page_size,

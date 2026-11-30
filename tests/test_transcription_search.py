@@ -2,10 +2,13 @@
 
 import logging
 import uuid
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import numpy as np
 import pytest
 import pytest_asyncio
 from fastapi import Response
@@ -14,6 +17,7 @@ from sqlmodel import col, delete
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.routes.transcriptions import search_transcriptions
+from backend.utils import semantic_search
 from backend.utils.transcription_search import matching_sources, search_patterns, search_previews, summary_plain_text
 from common.auth import get_user_info
 from common.database.postgres_database import async_engine
@@ -135,7 +139,6 @@ def test_keyword_previews_are_bounded():
         ((TranscriptionSearchSource.TRANSCRIPT,), "budget", (1, 6, 9), None),
         ((TranscriptionSearchSource.TRANSCRIPT, TranscriptionSearchSource.SUMMARY), "budget", (2, 7, 9, 1, 6), None),
         ((TranscriptionSearchSource.KEYWORD,), "budget", (0, 5, 9), None),
-        (tuple(TranscriptionSearchSource), "absent", (), None),
         (tuple(TranscriptionSearchSource), "budget", (4, 9, 3, 8, 2, 7, 1, 6, 0, 5), 9),
     ],
 )
@@ -143,6 +146,10 @@ async def test_search_ranks_sources_before_date_and_paginates(
     monkeypatch, page_size, sources, search, expected_indices, deleted_index
 ):
     monkeypatch.setattr("backend.api.routes.transcriptions.SEARCH_BATCH_SIZE", 2)
+    monkeypatch.setattr(
+        "backend.api.routes.transcriptions.embed_query",
+        Mock(side_effect=AssertionError("Literal matches must not expand")),
+    )
     previews = Mock(wraps=search_previews)
     monkeypatch.setattr("backend.api.routes.transcriptions.search_previews", previews)
     now = datetime.now(UTC)
@@ -425,6 +432,10 @@ async def test_search_ownership_sources_history_and_pagination(searchable, monke
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_search_validation_and_empty_results(monkeypatch):
+    monkeypatch.setattr(
+        "backend.api.routes.transcriptions.embed_query", Mock(return_value=np.array([1.0, 0.0], dtype=np.float32))
+    )
+    monkeypatch.setattr("backend.api.routes.transcriptions.related_keywords", Mock(return_value=[]))
     async with get_test_client() as client:
         for params in (
             {},
@@ -437,10 +448,115 @@ async def test_search_validation_and_empty_results(monkeypatch):
             assert (await client.get("/transcriptions/search", params=params)).status_code == 422
         response = await client.get("/transcriptions/search", params={"search": uuid.uuid4().hex})
         assert response.status_code == 200
-        assert response.json() == {"items": [], "total_count": 0, "total_pages": 1, "page": 1, "page_size": 20}
+        assert response.json() == {
+            "items": [],
+            "expanded_search": False,
+            "total_count": 0,
+            "total_pages": 1,
+            "page": 1,
+            "page_size": 20,
+        }
 
         def unauthenticated(_token):
             raise MissingAuthTokenError
 
         monkeypatch.setattr("backend.api.dependencies.get_current_user.get_user_info", unauthenticated)
         assert (await client.get("/transcriptions/search", params={"search": "private"})).status_code == 401
+
+
+def test_theme_model_loads_once_for_concurrent_calls(monkeypatch):
+    model = Mock()
+    embedding = model.encode.return_value
+    start = Barrier(8)
+    release = Event()
+
+    def load(*_args, **_kwargs):
+        assert release.wait(timeout=5)
+        return model
+
+    loader = Mock(side_effect=load)
+    monkeypatch.setattr(semantic_search, "_cached_model", None)
+    monkeypatch.setattr(semantic_search, "StaticModel", SimpleNamespace(from_pretrained=loader))
+
+    def embed():
+        start.wait(timeout=5)
+        return semantic_search.embed_query("query")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(embed) for _ in range(8)]
+        try:
+            wait(futures, timeout=0.1)
+        finally:
+            release.set()
+        assert all(future.result(timeout=5) is embedding for future in futures)
+    assert semantic_search.embed_query("query") is embedding
+    loader.assert_called_once()
+
+
+def test_theme_model_retries_after_loading_fails(monkeypatch):
+    model = Mock()
+    loader = Mock(side_effect=[RuntimeError("Model unavailable"), model])
+    monkeypatch.setattr(semantic_search, "_cached_model", None)
+    monkeypatch.setattr(semantic_search, "StaticModel", SimpleNamespace(from_pretrained=loader))
+
+    with pytest.raises(RuntimeError, match="Model unavailable"):
+        semantic_search.embed_query("query")
+    assert semantic_search.embed_query("query") is model.encode.return_value
+    assert semantic_search.embed_query("query") is model.encode.return_value
+    assert loader.call_count == 2
+
+
+def test_related_keywords_batching_threshold_and_order(monkeypatch):
+    model = Mock()
+    model.encode.side_effect = [
+        np.array([1, 0], dtype=np.float32),
+        np.array([[0.59, 0.8074], [0.60, 0.80], [0.61, 0.7924], [0.95, 0.3122], [0, 0]], dtype=np.float32),
+    ]
+    monkeypatch.setattr(semantic_search, "_model", lambda: model)
+    query = semantic_search.embed_query("purchasing")
+    assert semantic_search.related_keywords(query, []) == []
+    keywords = ["below", "boundary", "supplier selection", "procurement", "unknown"]
+    result = semantic_search.related_keywords(query, keywords)
+    assert [keyword for keyword, _ in result] == ["procurement", "supplier selection"]
+    assert model.encode.call_args_list[0].args == ("purchasing",)
+    assert model.encode.call_args_list[1].args == (keywords,)
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_expanded_search_is_filtered_ranked_and_paginated(searchable, monkeypatch):
+    _, rows, _ = searchable
+    # Both match; the older meeting must rank first on similarity, not date.
+    scores = {
+        tuple(rows["keyword"].search_keywords): [("Related newer theme", 0.85)],
+        tuple(rows["keyword_cross_source"].search_keywords): [("Related older theme", 0.95)],
+    }
+    embed = Mock(return_value=np.array([1.0, 0.0], dtype=np.float32))
+    match = Mock(side_effect=lambda _query, keywords: scores.get(tuple(keywords), []))
+    monkeypatch.setattr("backend.api.routes.transcriptions.embed_query", embed)
+    monkeypatch.setattr("backend.api.routes.transcriptions.related_keywords", match)
+    async with get_test_client() as client:
+        params = {"search": "no literal match anywhere", "page_size": 1}
+        for page, key in ((1, "keyword_cross_source"), (2, "keyword")):
+            response = await client.get("/transcriptions/search", params={**params, "page": page})
+            assert response.status_code == 200
+            body = response.json()
+            assert body["expanded_search"]
+            assert (body["total_count"], body["total_pages"]) == (2, 2)
+            assert [item["id"] for item in body["items"]] == [str(rows[key].id)]
+            assert body["items"][0]["matches"][0]["highlights"] == []
+        # Other users' and in-progress keywords must never reach the embedding model.
+        assert all(
+            call.args[1] not in (rows["foreign"].search_keywords, rows["processing"].search_keywords)
+            for call in match.call_args_list
+        )
+        assert embed.call_count == 2  # Once per search, not per transcription.
+        match.reset_mock()
+        for extra in ({"sources": "summary"}, {"filter_by": "failed"}, {"filter_by": "expiring-soon"}):
+            body = (await client.get("/transcriptions/search", params={**params, **extra})).json()
+            assert not body["items"]
+            assert not body["expanded_search"]
+        match.assert_not_called()
+        embed.side_effect = RuntimeError("Model files unavailable")
+        body = (await client.get("/transcriptions/search", params=params)).json()
+        assert body["total_count"] == 0
+        assert not body["expanded_search"]

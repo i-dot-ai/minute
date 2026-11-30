@@ -43,6 +43,8 @@ backend = [
     "pyjwt>=2.9.0,<3",
     "posthog>=6.6.1,<7",
     "uvicorn>=0.31.0,<0.32",
+    "model2vec-rs==0.5.1",
+    "numpy>=2,<3",
 ]
 worker = [
     "google-genai>=1.10.0,<2",

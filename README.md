@@ -87,6 +87,13 @@ The frontend uses Next.js. Calls to the API are made from the client-side and pr
 
 The backend uses FastAPI to manage meeting data and start processing workflows in Temporal.
 
+When literal search finds nothing, related themes are matched locally with `minishlab/blink-8M`
+at cosine similarity > 0.60. Only the current user's filtered, completed transcriptions are searched,
+one keyword list at a time; embeddings are not persisted. The pinned model is included in
+[`backend/models/blink-8M`](backend/models/blink-8M/README.md), including its licence and checksums.
+Local development and Docker builds need no model download or Hugging Face access.
+Missing model files disable only expanded search, not literal search. Queries and meeting data stay local.
+
 #### `worker/`
 
 The worker runs the tasks coordinated by Temporal: audio conversion, transcription and AI-generated minutes. Results are saved in the database.

@@ -83,6 +83,14 @@ const MATCHES: Record<string, TranscriptionSearchMatch[]> = {
       highlights: [{ start: 0, end: 11 }],
     },
   ],
+  purchasing: [
+    {
+      source: 'keyword',
+      snippet: 'procurement',
+      snippet_start: 0,
+      highlights: [],
+    },
+  ],
   'procurement retention': [
     {
       source: 'keyword',
@@ -167,6 +175,7 @@ test.beforeEach(async ({ page }) => {
       .toLowerCase()
     const matches = MATCHES[term] ?? []
     const response: PaginatedTranscriptionSearchResponse = {
+      expanded_search: term === 'purchasing',
       items: matches.length
         ? [{ ...meeting, matches, matches_truncated: false }]
         : [],
@@ -299,4 +308,28 @@ test('a search with no matches shows the no results message', async ({
     page.getByText('No transcriptions found for giraffe')
   ).toBeVisible()
   await expect(page.getByRole('row', { name: meetingTitle })).toHaveCount(0)
+})
+
+test('expanded results explain related themes without literal highlighting', async ({
+  page,
+}) => {
+  await page.goto('/transcriptions')
+  await searchFor(page, 'purchasing')
+  await expect(
+    page.getByText(
+      'No exact matches. Showing related transcriptions based on themes.'
+    )
+  ).toBeVisible()
+  const row = page.getByRole('row', { name: meetingTitle })
+  await expect(
+    row.getByText('Related theme: procurement', { exact: true })
+  ).toBeVisible()
+  await expect(row.locator('strong')).toHaveCount(0)
+  await searchFor(page, 'procurement')
+  await expect(
+    row.getByText('Theme: procurement', { exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByText('No exact matches.', { exact: false })
+  ).toHaveCount(0)
 })

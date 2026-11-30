@@ -434,6 +434,7 @@ export const searchTranscriptionsTranscriptionsSearchGetQueryKey = (
  * but cannot be combined across sources, speaker labels or summary versions.
  * Speakers match stored labels, not mentions in speech. Results rank title, speaker,
  * summary, transcript, then AI keyword, newest first within each rank.
+ * If no literal matches exist and keywords are selected, expand to related themes above 0.60 cosine similarity.
  */
 export const searchTranscriptionsTranscriptionsSearchGetOptions = (
   options: Options<SearchTranscriptionsTranscriptionsSearchGetData>
@@ -470,6 +471,7 @@ export const searchTranscriptionsTranscriptionsSearchGetInfiniteQueryKey = (
  * but cannot be combined across sources, speaker labels or summary versions.
  * Speakers match stored labels, not mentions in speech. Results rank title, speaker,
  * summary, transcript, then AI keyword, newest first within each rank.
+ * If no literal matches exist and keywords are selected, expand to related themes above 0.60 cosine similarity.
  */
 export const searchTranscriptionsTranscriptionsSearchGetInfiniteOptions = (
   options: Options<SearchTranscriptionsTranscriptionsSearchGetData>

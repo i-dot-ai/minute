@@ -155,7 +155,10 @@ function TranscriptionTableRow({
             )}
             {!searchMatch && !titleMatch && !!keywordMatches?.length && (
               <p className="govuk-body-s govuk-!-margin-bottom-0 govuk-!-margin-top-1">
-                {keywordMatches.length === 1 ? 'Theme: ' : 'Themes: '}
+                {keywordMatches[0].highlights.length
+                  ? 'Theme'
+                  : 'Related theme'}
+                {keywordMatches.length > 1 && 's'}:{' '}
                 {keywordMatches.map((match, index) => (
                   <Fragment key={index}>
                     {index > 0 && ', '}

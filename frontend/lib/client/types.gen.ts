@@ -405,6 +405,12 @@ export type PaginatedTranscriptionSearchResponse = {
    */
   items: Array<TranscriptionSearchResult>
   /**
+   * Expanded Search
+   *
+   * Related themes returned because literal search found no matches.
+   */
+  expanded_search?: boolean
+  /**
    * Total Count
    */
   total_count: number

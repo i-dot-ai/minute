@@ -157,6 +157,7 @@ class TranscriptionGetResponse(BaseModel):
     title: str | None
     meeting_datetime: datetime
     dialogue_entries: list[DialogueEntry] | None
+    search_keywords: list[str] | None = None
     status: JobStatus
     created_datetime: datetime
     error: str | None = None

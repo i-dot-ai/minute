@@ -25,7 +25,8 @@ def test_generated_keywords_are_normalized_and_validated():
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_transcript_edits_preserve_keywords_without_exposing_them():
+@pytest.mark.parametrize("keywords", [None, [], ["procurement"]])
+async def test_transcription_responses_include_read_only_keywords(keywords):
     entry = {"text": "Discussion of supplier selection", "speaker": "A", "start_time": 0, "end_time": 1}
     async with AsyncSession(async_engine, expire_on_commit=False) as session:
         owner = await get_or_create_user(session, get_user_info(None).email.lower())
@@ -33,7 +34,7 @@ async def test_transcript_edits_preserve_keywords_without_exposing_them():
             user_id=owner.id,
             status=JobStatus.COMPLETED,
             dialogue_entries=[entry],
-            search_keywords=["procurement"],
+            search_keywords=keywords,
         )
         session.add(transcription)
         await session.commit()
@@ -41,6 +42,9 @@ async def test_transcript_edits_preserve_keywords_without_exposing_them():
     try:
         path = f"/transcriptions/{transcription.id}"
         async with get_test_client() as client:
+            response = await client.get(path)
+            assert response.status_code == 200
+            assert response.json()["search_keywords"] == keywords
             response = await client.patch(
                 path,
                 json={
@@ -50,13 +54,13 @@ async def test_transcript_edits_preserve_keywords_without_exposing_them():
                 },
             )
             assert response.status_code == 200
-            assert "search_keywords" not in response.json()
-            assert "search_keywords" not in (await client.get(path)).json()
+            assert response.json()["search_keywords"] == keywords
+            assert (await client.get(path)).json()["search_keywords"] == keywords
 
         async with AsyncSession(async_engine) as session:
             stored = await session.get(Transcription, transcription.id)
             assert stored.dialogue_entries[0]["text"] == "Something else"
-            assert stored.search_keywords == ["procurement"]
+            assert stored.search_keywords == keywords
     finally:
         async with AsyncSession(async_engine) as session:
             await session.exec(delete(Transcription).where(col(Transcription.id) == transcription.id))

@@ -1154,6 +1154,10 @@ export type TranscriptionGetResponse = {
    * Dialogue Entries
    */
   dialogue_entries: Array<DialogueEntry> | null
+  /**
+   * Search Keywords
+   */
+  search_keywords?: Array<string> | null
   status: JobStatus
   /**
    * Created Datetime

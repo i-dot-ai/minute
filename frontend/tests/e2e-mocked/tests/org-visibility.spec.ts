@@ -3,7 +3,7 @@ import type { OrgPersona } from '@/tests/e2e-mocked/utilities/routes/organisatio
 import { test, expect, type Page } from '@playwright/test'
 
 const setup = (page: Page, persona: OrgPersona): Promise<void> =>
-  mockBackend(page, 'meeting-1', undefined, persona)
+  mockBackend(page, { orgPersona: persona })
 
 const openProfile = async (page: Page) => {
   await page.goto('/')

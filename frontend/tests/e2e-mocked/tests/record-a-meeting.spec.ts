@@ -220,13 +220,25 @@ for (const source of ['upload', 'recording', 'retry']) {
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
       await expect(dialog.getByText('Choose language:')).toBeVisible()
-      await expect(dialog.getByRole('radio', { name: 'English' })).toBeChecked()
+      await expect(dialog.getByRole('radio', { name: 'Cymraeg' })).toBeChecked()
       await expect(
-        dialog.getByRole('radio', { name: 'Cymraeg' })
+        dialog.getByRole('radio', { name: 'English' })
       ).not.toBeChecked()
-      await dialog
-        .getByRole('radio', { name: language === 'cy' ? 'Cymraeg' : 'English' })
-        .check()
+      if (language === 'en') {
+        await dialog.getByRole('radio', { name: 'English' }).check()
+        if (source !== 'retry') {
+          await dialog.getByRole('button', { name: 'Cancel' }).click()
+          await page
+            .getByRole('button', {
+              name:
+                source === 'upload' ? 'Upload file' : 'Stop recording and save',
+            })
+            .click()
+        }
+        await expect(
+          dialog.getByRole('radio', { name: 'English' })
+        ).toBeChecked()
+      }
       const request = page.waitForRequest(
         (req) =>
           req.method() === 'POST' &&

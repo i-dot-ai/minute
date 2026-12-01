@@ -102,6 +102,7 @@ export const StartTranscriptionSection = ({
   const form = useFormContext<TranscriptionForm>()
   const queryClient = useQueryClient()
   const selectedTemplate = form.watch('template')
+  const selectedLanguage = form.watch('language')
   const { data: defaultTemplates = [] } = useQuery(
     getTemplatesTemplatesGetOptions()
   )
@@ -112,8 +113,13 @@ export const StartTranscriptionSection = ({
     FeatureFlags.WelshLanguageOption
   )
   useEffect(() => {
-    if (!showWelshLanguageOption) form.setValue('language', 'en')
-  }, [showWelshLanguageOption, form])
+    // Keep the default in sync with flags and form resets, but preserve an explicit choice.
+    if (!showWelshLanguageOption || !form.getFieldState('language').isDirty) {
+      form.resetField('language', {
+        defaultValue: showWelshLanguageOption ? 'cy' : 'en',
+      })
+    }
+  }, [showWelshLanguageOption, selectedLanguage, form])
 
   const { mutate: setDefault, isPending: isSettingDefault } = useMutation({
     ...updateDefaultTemplateUsersDefaultTemplatePatchMutation(),

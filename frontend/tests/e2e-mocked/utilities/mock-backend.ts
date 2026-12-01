@@ -56,11 +56,19 @@ const SCENARIOS = {
 
 type ScenarioName = keyof typeof SCENARIOS
 
+type MockBackendOptions = {
+  scenario?: ScenarioName
+  status?: JobStatus
+  orgPersona?: OrgPersona
+}
+
 export async function mockBackend(
   page: Page,
-  scenario: ScenarioName = 'meeting-1',
-  status?: JobStatus,
-  orgPersona: OrgPersona = 'admin'
+  {
+    scenario = 'meeting-1',
+    status,
+    orgPersona = 'admin',
+  }: MockBackendOptions = {}
 ): Promise<void> {
   // The mocked suite must run offline: a live PostHog flag payload would
   // override the metric-driven banner copy under test.

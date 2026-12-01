@@ -26,7 +26,7 @@ test('switching version history shows the selected version', async ({
 test('switching between summaries navigates to the selected one', async ({
   page,
 }) => {
-  await mockBackend(page, 'meeting-2')
+  await mockBackend(page, { scenario: 'meeting-2' })
   await goToSummaryPage(page, meeting2.title!)
 
   const nav = page.getByRole('navigation', { name: 'Menu' })

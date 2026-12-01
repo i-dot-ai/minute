@@ -79,6 +79,11 @@ export async function routeOrganisations(
       })
     }
 
+    // The backend orders by lower(email) before slicing.
+    list = [...list].sort((a, b) =>
+      a.email.toLowerCase().localeCompare(b.email.toLowerCase())
+    )
+
     return {
       org_id: ORG_ID,
       members: list.slice((page - 1) * pageSize, page * pageSize),

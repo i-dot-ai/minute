@@ -49,6 +49,7 @@ async def _transcribe(params: wf.TranscribeInput) -> str:
             transcription=transcription,
             timeout_seconds=params.stt_timeout_seconds,
             attempt=activity.info().attempt,
+            language=params.language,
         )
     except NoSpeechDetectedError:
         # No speech is an expected outcome, not a failed transcription.

@@ -94,8 +94,10 @@ function getSelectedOptionValue(
 
 export const StartTranscriptionSection = ({
   showMeetingDate = false,
+  showLanguage = true,
 }: {
   showMeetingDate?: boolean
+  showLanguage?: boolean
 }) => {
   const form = useFormContext<TranscriptionForm>()
   const queryClient = useQueryClient()
@@ -109,6 +111,9 @@ export const StartTranscriptionSection = ({
   const showWelshLanguageOption = useFeatureFlagEnabled(
     FeatureFlags.WelshLanguageOption
   )
+  useEffect(() => {
+    if (!showWelshLanguageOption) form.setValue('language', 'en')
+  }, [showWelshLanguageOption, form])
 
   const { mutate: setDefault, isPending: isSettingDefault } = useMutation({
     ...updateDefaultTemplateUsersDefaultTemplatePatchMutation(),
@@ -224,7 +229,7 @@ export const StartTranscriptionSection = ({
           ))}
         </select>
       </div>
-      {showWelshLanguageOption ? (
+      {showLanguage && showWelshLanguageOption ? (
         <fieldset className="govuk-fieldset govuk-!-margin-bottom-2 flex items-center gap-2">
           <div>
             <legend className="govuk-fieldset__legend govuk-!-margin-bottom-0">
@@ -239,10 +244,9 @@ export const StartTranscriptionSection = ({
               <input
                 className="govuk-radios__input"
                 id="cymraeg"
-                name="language"
                 type="radio"
-                value="cymraeg"
-                defaultChecked
+                value="cy"
+                {...form.register('language')}
               />
               <label
                 className="govuk-label govuk-radios__label"
@@ -255,9 +259,9 @@ export const StartTranscriptionSection = ({
               <input
                 className="govuk-radios__input"
                 id="english"
-                name="language"
                 type="radio"
-                value="english"
+                value="en"
+                {...form.register('language')}
               />
               <label
                 className="govuk-label govuk-radios__label"

@@ -66,6 +66,7 @@ export const useStartTranscription = (
       agenda,
       meeting_datetime,
       recordingId,
+      language = 'en',
     }: TranscriptionForm) => {
       if (!file) {
         return
@@ -100,6 +101,7 @@ export const useStartTranscription = (
             template_id: template.id,
             template_name: template.name,
             agenda,
+            language,
             meeting_datetime: toApiMeetingDatetime(meeting_datetime),
           },
         })
@@ -133,6 +135,7 @@ export const useStartTranscription = (
   const form = useForm<TranscriptionForm>({
     defaultValues: {
       file: null,
+      language: 'en',
       template: {
         name: 'General',
         description:

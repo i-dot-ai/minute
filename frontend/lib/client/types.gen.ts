@@ -1109,6 +1109,10 @@ export type TranscriptionCreateRequest = {
    */
   template_id?: string | null
   /**
+   * Language
+   */
+  language?: 'en' | 'cy'
+  /**
    * Agenda
    */
   agenda?: string | null
@@ -1257,6 +1261,10 @@ export type TranscriptionRetryRequest = {
    * Template Id
    */
   template_id?: string | null
+  /**
+   * Language
+   */
+  language?: 'en' | 'cy'
   /**
    * Agenda
    */

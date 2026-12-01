@@ -2,6 +2,7 @@
 
 import { MeetingTime } from '@/components/audio/meeting-time-field'
 import { AudioDevice } from '@/components/audio/microphone-permission'
+import { TranscriptionForm } from '@/components/audio/types'
 import { Template } from '@/types/templates'
 import { ReactNode, createContext, useContext, useState } from 'react'
 
@@ -20,6 +21,8 @@ type RecordingSessionValue = {
   setUploadAgenda: (agenda: string | undefined) => void
   uploadMeetingTime: MeetingTime | undefined
   setUploadMeetingTime: (meetingTime: MeetingTime | undefined) => void
+  uploadLanguage: TranscriptionForm['language']
+  setUploadLanguage: (language: TranscriptionForm['language']) => void
   devices: AudioDevice[]
   setDevices: (devices: AudioDevice[]) => void
   selectedDeviceId: string
@@ -46,6 +49,8 @@ export function RecordingSessionProvider({
   const [uploadMeetingTime, setUploadMeetingTime] = useState<
     MeetingTime | undefined
   >(undefined)
+  const [uploadLanguage, setUploadLanguage] =
+    useState<TranscriptionForm['language']>('en')
   const [devices, setDevices] = useState<AudioDevice[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = useState('')
 
@@ -56,6 +61,7 @@ export function RecordingSessionProvider({
     setUploadTemplate(null)
     setUploadAgenda(undefined)
     setUploadMeetingTime(undefined)
+    setUploadLanguage('en')
   }
 
   return (
@@ -73,6 +79,8 @@ export function RecordingSessionProvider({
         setUploadAgenda,
         uploadMeetingTime,
         setUploadMeetingTime,
+        uploadLanguage,
+        setUploadLanguage,
         devices,
         setDevices,
         selectedDeviceId,

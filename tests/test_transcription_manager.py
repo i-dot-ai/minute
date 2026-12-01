@@ -12,6 +12,7 @@ from common.services.transcription_services import transcription_manager
 from common.services.transcription_services.adapter import AdapterType, TranscriptionAdapter
 from common.services.transcription_services.aws import AWSTranscribeAdapter
 from common.services.transcription_services.azure import AzureSpeechAdapter
+from common.services.transcription_services.sibrwdx import SibrwdxAdapter
 from common.services.transcription_services.transcription_manager import TranscriptionServiceManager
 from common.types import TranscriptionJobMessageData
 
@@ -186,6 +187,55 @@ class TestTranscriptionServiceManager:
         with pytest.raises(RuntimeError, match="No transcription services are available"):
             manager.select_adaptor(5000)  # Exceeds all adapters' max length
 
+    def test_welsh_routing_requires_configured_sibrwdx(self, monkeypatch):
+        monkeypatch.setattr(transcription_manager.settings, "TRANSCRIPTION_SERVICES", [AzureSpeechAdapter.name])
+        monkeypatch.setattr(SibrwdxAdapter, "is_available", lambda: True)
+        monkeypatch.setattr(AzureSpeechAdapter, "is_available", lambda: True)
+        manager = TranscriptionServiceManager()
+        assert manager.select_adaptor(60, "cy") is SibrwdxAdapter
+        assert manager.select_adaptor(60) is AzureSpeechAdapter
+        with pytest.raises(RuntimeError, match="No transcription services are available"):
+            manager.select_adaptor(SibrwdxAdapter.max_audio_length + 1, "cy")
+        monkeypatch.setattr(SibrwdxAdapter, "is_available", lambda: False)
+        with pytest.raises(RuntimeError, match="No transcription services are available"):
+            TranscriptionServiceManager().select_adaptor(60, "cy")
+
+    @pytest.mark.asyncio
+    async def test_welsh_check_preserves_text(self, monkeypatch, manager):
+        monkeypatch.setitem(manager._available_adapters, "sibrwdx", SibrwdxAdapter)  # noqa: SLF001
+        monkeypatch.setattr(SibrwdxAdapter, "is_available", lambda: True)
+        convert = Mock()
+        monkeypatch.setattr(transcription_manager, "convert_american_to_british_spelling", convert)
+        job = TranscriptionJobMessageData(
+            transcription_service="sibrwdx",
+            transcript=[{"speaker": "A", "text": "Bore da", "start_time": 0.0, "end_time": 1.0}],
+        )
+        assert await manager.check_transcription("sibrwdx", job) is job
+        convert.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_welsh_call_passes_transcription_id(
+        self, monkeypatch, manager, mock_transcription, mock_recording, tmp_path
+    ):
+        path = tmp_path / "audio.mp3"
+        path.write_bytes(b"audio")
+        mock_transcription.id = "welsh-transcription"
+        job = TranscriptionJobMessageData(
+            transcription_service="sibrwdx",
+            transcript=[{"speaker": "A", "text": "Bore da", "start_time": 0.0, "end_time": 1.0}],
+        )
+        select = Mock(return_value=SibrwdxAdapter)
+        monkeypatch.setattr(manager, "select_adaptor", select)
+        monkeypatch.setattr(transcription_manager.storage_service, "download", AsyncMock())
+        monkeypatch.setattr(manager, "get_recording_to_process", AsyncMock(return_value=(mock_recording, path, 60.0)))
+        start = AsyncMock(return_value=job)
+        monkeypatch.setattr(SibrwdxAdapter, "start", start)
+        assert await manager.perform_transcription_steps(mock_transcription, language="cy", timeout_seconds=960) is job
+        select.assert_called_once_with(60, "cy")
+        start.assert_awaited_once_with(
+            audio_file_path_or_recording=path, transcription_id="welsh-transcription", timeout_seconds=960, attempt=1
+        )
+
     @pytest.mark.asyncio
     @patch("common.services.transcription_services.transcription_manager.convert_american_to_british_spelling")
     async def test_check_transcription_success(self, mock_convert_spelling, manager, sample_message_data):
@@ -279,7 +329,7 @@ class TestTranscriptionServiceManager:
         mock_transcription.user = User(email=email) if email is not None else None
         monkeypatch.setattr(transcription_manager.storage_service, "download", AsyncMock())
         monkeypatch.setattr(manager, "get_recording_to_process", AsyncMock(return_value=(mock_recording, path, 60.0)))
-        monkeypatch.setattr(manager, "select_adaptor", lambda _duration: AzureSpeechAdapter)
+        monkeypatch.setattr(manager, "select_adaptor", lambda _duration, _language: AzureSpeechAdapter)
         start = AsyncMock(return_value=sample_message_data)
         monkeypatch.setattr(AzureSpeechAdapter, "start", start)
 

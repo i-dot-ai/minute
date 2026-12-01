@@ -10,7 +10,7 @@ from common.database.postgres_models import (
 
 
 async def enqueue_transcription(
-    session: AsyncSession, transcription: Transcription, minute_version: MinuteVersion
+    session: AsyncSession, transcription: Transcription, minute_version: MinuteVersion, language: str = "en"
 ) -> None:
     """Commit before starting the workflow so the worker can always see the job row."""
     await session.commit()
@@ -20,6 +20,7 @@ async def enqueue_transcription(
             minute_version.minute_id,
             user_id=transcription.user_id,
             minute_version_id=minute_version.id,
+            language=language,
         )
     except Exception as exc:
         transcription.status = JobStatus.FAILED

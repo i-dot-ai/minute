@@ -22,8 +22,7 @@ _NAMESPACE_RETRY_DELAY_SECONDS = 1.0
 
 async def _start_workflow(
     workflow: Any,
-    arg: Any,
-    *,
+    *args: Any,
     workflow_id: str,
     user_id: UUID,
     transcription_id: UUID,
@@ -36,7 +35,7 @@ async def _start_workflow(
         try:
             await client.start_workflow(
                 workflow,
-                arg,
+                args=args,
                 id=workflow_id,
                 task_queue=TASK_QUEUE,
                 search_attributes=TypedSearchAttributes(
@@ -56,12 +55,13 @@ async def _start_workflow(
 
 
 async def start_transcription_workflow(
-    transcription_id: UUID, minute_id: UUID, *, user_id: UUID, minute_version_id: UUID
+    transcription_id: UUID, minute_id: UUID, *, user_id: UUID, minute_version_id: UUID, language: str = "en"
 ) -> None:
     """Start the run. Default conflict policy: a start while a run is still open raises."""
     await _start_workflow(
         TranscriptionWorkflow.run,
         str(minute_id),
+        language,
         workflow_id=workflow_id(str(transcription_id)),
         user_id=user_id,
         transcription_id=transcription_id,

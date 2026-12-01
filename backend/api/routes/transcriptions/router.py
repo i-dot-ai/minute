@@ -308,7 +308,7 @@ async def create_transcription(
     session.add(minute)
     session.add(minute_version)
     recording.transcription_id = transcription.id
-    await enqueue_transcription(session, transcription, minute_version)
+    await enqueue_transcription(session, transcription, minute_version, request.language)
 
     return TranscriptionCreateResponse(id=transcription.id)
 
@@ -396,7 +396,7 @@ async def retry_transcription(
     minute_version.error = None
     minute_version.html_content = ""
 
-    await enqueue_transcription(session, transcription, minute_version)
+    await enqueue_transcription(session, transcription, minute_version, request.language)
 
     return TranscriptionCreateResponse(id=transcription.id)
 

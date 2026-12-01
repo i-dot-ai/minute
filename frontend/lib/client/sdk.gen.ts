@@ -59,9 +59,6 @@ import type {
   GetTemplatesTemplatesGetData,
   GetTemplatesTemplatesGetErrors,
   GetTemplatesTemplatesGetResponses,
-  GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData,
-  GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetErrors,
-  GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponses,
   GetTranscriptionTranscriptionsTranscriptionIdGetData,
   GetTranscriptionTranscriptionsTranscriptionIdGetErrors,
   GetTranscriptionTranscriptionsTranscriptionIdGetResponses,
@@ -763,21 +760,3 @@ export const createSupportTicketSupportTicketsPost = <
       ...options.headers,
     },
   })
-
-/**
- * Get Transcription Keywords
- *
- * Get generated search keywords for debugging.
- */
-export const getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGet =
-  <ThrowOnError extends boolean = false>(
-    options: Options<
-      GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData,
-      ThrowOnError
-    >
-  ) =>
-    (options.client ?? client).get<
-      GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponses,
-      GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetErrors,
-      ThrowOnError
-    >({ url: '/transcriptions/{transcription_id}/keywords', ...options })

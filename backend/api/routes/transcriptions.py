@@ -455,21 +455,6 @@ async def get_transcription(
     )
 
 
-@transcriptions_router.get("/transcriptions/{transcription_id}/keywords")
-async def get_transcription_keywords(
-    transcription_id: uuid.UUID,
-    session: SQLSessionDep,
-    current_user: UserDep,
-    response: Response,
-) -> list[str]:
-    """Get generated search keywords for debugging."""
-    transcription = await session.get(Transcription, transcription_id)
-    if not transcription or transcription.user_id != current_user.id:
-        raise HTTPException(status_code=404, detail="Transcription not found")
-    response.headers["Cache-Control"] = "no-store"
-    return transcription.search_keywords or []
-
-
 @transcriptions_router.get("/transcriptions/{transcription_id}/recordings")
 async def get_recordings_for_transcription(
     transcription_id: uuid.UUID, session: SQLSessionDep, user: UserDep

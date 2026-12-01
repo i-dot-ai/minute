@@ -29,7 +29,6 @@ import {
   getStatusStatusGet,
   getSupportTicketsConfigurationSupportTicketsConfigurationGet,
   getTemplatesTemplatesGet,
-  getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGet,
   getTranscriptionTranscriptionsTranscriptionIdGet,
   getUserTemplatesUserTemplatesGet,
   getUserTemplateUserTemplatesTemplateIdGet,
@@ -99,9 +98,6 @@ import type {
   GetTemplatesTemplatesGetData,
   GetTemplatesTemplatesGetError,
   GetTemplatesTemplatesGetResponse,
-  GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData,
-  GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetError,
-  GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponse,
   GetTranscriptionTranscriptionsTranscriptionIdGetData,
   GetTranscriptionTranscriptionsTranscriptionIdGetError,
   GetTranscriptionTranscriptionsTranscriptionIdGetResponse,
@@ -1350,47 +1346,3 @@ export const createSupportTicketSupportTicketsPostMutation = (
   }
   return mutationOptions
 }
-
-export const getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetQueryKey =
-  (
-    options: Options<GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData>
-  ) =>
-    createQueryKey(
-      'getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGet',
-      options
-    )
-
-/**
- * Get Transcription Keywords
- *
- * Get generated search keywords for debugging.
- */
-export const getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetOptions =
-  (
-    options: Options<GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetData>
-  ) =>
-    queryOptions<
-      GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponse,
-      GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetError,
-      GetTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetResponse,
-      ReturnType<
-        typeof getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetQueryKey
-      >
-    >({
-      queryFn: async ({ queryKey, signal }) => {
-        const { data } =
-          await getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGet(
-            {
-              ...options,
-              ...queryKey[0],
-              signal,
-              throwOnError: true,
-            }
-          )
-        return data
-      },
-      queryKey:
-        getTranscriptionKeywordsTranscriptionsTranscriptionIdKeywordsGetQueryKey(
-          options
-        ),
-    })

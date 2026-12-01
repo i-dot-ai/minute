@@ -21,6 +21,7 @@ import { transcriptions } from '../mocked-responses/transcriptions'
 import { usersMe } from '../mocked-responses/users.me'
 
 import { routeMinuteVersions } from './routes/versions'
+import { routeOrganisations, type OrgPersona } from './routes/organisations'
 import {
   routeStatic,
   type StaticMock,
@@ -58,7 +59,8 @@ type ScenarioName = keyof typeof SCENARIOS
 export async function mockBackend(
   page: Page,
   scenario: ScenarioName = 'meeting-1',
-  status?: JobStatus
+  status?: JobStatus,
+  orgPersona: OrgPersona = 'admin'
 ): Promise<void> {
   // The mocked suite must run offline: a live PostHog flag payload would
   // override the metric-driven banner copy under test.
@@ -135,4 +137,5 @@ export async function mockBackend(
   await routeTranscription(page, { transcription, minutes })
   await routeStatic(page, staticMocks)
   await routeUser(page)
+  await routeOrganisations(page, orgPersona)
 }

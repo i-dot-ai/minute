@@ -14,6 +14,11 @@ class TranscriptionListFilter(StrEnum):
     FAILED = "failed"
 
 
+class OrgMemberListFilter(StrEnum):
+    ALL = "all"
+    ADMINS = "admins"
+
+
 class TranscriptionMetadata(BaseModel):
     """Pydantic model for transcription metadata."""
 
@@ -387,11 +392,26 @@ class OrgMember(BaseModel):
     email: str
     is_active: bool
     roles: list[RoleName]
+    email_match: SearchHighlight | None = Field(
+        default=None,
+        description="Where the search term matches the email, when the list was fetched with a search.",
+    )
 
 
 class OrgMembersResponse(BaseModel):
     org_id: uuid.UUID
     members: list[OrgMember]
+
+
+class PaginatedOrgMembersResponse(BaseModel):
+    """Paginated response for an org's active members."""
+
+    org_id: uuid.UUID
+    members: list[OrgMember]
+    total_count: int
+    page: int
+    page_size: int
+    total_pages: int
 
 
 class OrgCreateRequest(BaseModel):

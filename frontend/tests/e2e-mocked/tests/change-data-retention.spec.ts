@@ -18,21 +18,15 @@ test('changing the data retention period updates the transcriptions page', async
 
   await page.getByRole('link', { name: 'your account settings' }).click()
 
-  await expect(page).toHaveURL('/profile#settings')
+  await expect(page).toHaveURL('/profile')
   await expect(
     page.getByRole('cell', { name: 'Transcriptions will be kept indefinitely' })
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Change data retention' }).click()
+  await page.getByRole('button', { name: 'Edit profile' }).click()
 
-  const dialog = page.getByRole('dialog')
-  await expect(
-    dialog.getByRole('heading', { name: 'Data retention period' })
-  ).toBeVisible()
+  await page.getByRole('radio', { name: '7 days' }).check()
+  await page.getByRole('button', { name: 'Save' }).click()
 
-  await dialog.getByRole('radio', { name: '7 days' }).check()
-  await dialog.getByRole('button', { name: 'Save' }).click()
-
-  await expect(dialog).toBeHidden()
   await expect(
     page.getByRole('cell', {
       name: 'Transcriptions will be deleted after 7 days',
@@ -56,16 +50,15 @@ for (const [email, fixed] of [
       route.fulfill(json(200, { ...usersMe, email, data_retention_days: 30 }))
     )
 
-    await page.goto('/profile#settings')
+    await page.goto('/profile')
+
     await expect(
       page.getByRole('cell', {
         name: 'Transcriptions will be deleted after 30 days',
       })
     ).toBeVisible()
+    await page.getByRole('button', { name: 'Edit profile' }).click()
 
-    await expect(
-      page.getByRole('button', { name: 'Change data retention', exact: true })
-    ).toHaveCount(fixed ? 0 : 1)
     await expect(
       page.getByText(
         'This has been set by your department and cannot be changed'

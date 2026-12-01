@@ -23,6 +23,10 @@ locals {
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
     {
+      name  = "SIBRWDX_URL"
+      value = "placeholder" # Update value in SSM - Do not hardcode
+    },
+    {
       name  = "POSTGRES_PORT"
       value = 5432
     },

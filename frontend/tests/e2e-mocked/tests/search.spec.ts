@@ -83,10 +83,10 @@ const MATCHES: Record<string, TranscriptionSearchMatch[]> = {
       highlights: [{ start: 0, end: 11 }],
     },
   ],
-  purchasing: [
+  'purchasing policy': [
     {
       source: 'keyword',
-      snippet: 'procurement',
+      snippet: 'procurement policy',
       snippet_start: 0,
       highlights: [],
     },
@@ -175,7 +175,7 @@ test.beforeEach(async ({ page }) => {
       .toLowerCase()
     const matches = MATCHES[term] ?? []
     const response: PaginatedTranscriptionSearchResponse = {
-      expanded_search: term === 'purchasing',
+      expanded_search: term === 'purchasing policy',
       items: matches.length
         ? [{ ...meeting, matches, matches_truncated: false }]
         : [],
@@ -314,7 +314,7 @@ test('expanded results explain related themes without literal highlighting', asy
   page,
 }) => {
   await page.goto('/transcriptions')
-  await searchFor(page, 'purchasing')
+  await searchFor(page, 'purchasing policy')
   await expect(
     page.getByText(
       'No exact matches. Showing related transcriptions based on themes.'
@@ -322,7 +322,7 @@ test('expanded results explain related themes without literal highlighting', asy
   ).toBeVisible()
   const row = page.getByRole('row', { name: meetingTitle })
   await expect(
-    row.getByText('Related theme: procurement', { exact: true })
+    row.getByText('Related theme: procurement policy', { exact: true })
   ).toBeVisible()
   await expect(row.locator('strong')).toHaveCount(0)
   await searchFor(page, 'procurement')

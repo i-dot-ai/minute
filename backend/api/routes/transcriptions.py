@@ -258,8 +258,8 @@ async def search_transcriptions(  # noqa: C901, PLR0912, PLR0915 # Keep both sea
             if query_vector is None:
                 try:
                     query_vector = await run_in_threadpool(embed_query, search)
-                except Exception:
-                    logger.exception("Theme search model unavailable; keeping literal search results")
+                except Exception:  # noqa: BLE001 # Disable optional search without logging private frame locals.
+                    logger.warning("Theme search model unavailable; keeping literal search results")
                     break
             related = await run_in_threadpool(related_keywords, query_vector, keywords)
             if related:

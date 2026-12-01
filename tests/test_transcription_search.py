@@ -513,13 +513,61 @@ def test_related_keywords_batching_threshold_and_order(monkeypatch):
         np.array([[0.59, 0.8074], [0.60, 0.80], [0.61, 0.7924], [0.95, 0.3122], [0, 0]], dtype=np.float32),
     ]
     monkeypatch.setattr(semantic_search, "_model", lambda: model)
-    query = semantic_search.embed_query("purchasing")
+    query = semantic_search.embed_query("query")
     assert semantic_search.related_keywords(query, []) == []
-    keywords = ["below", "boundary", "supplier selection", "procurement", "unknown"]
+    keywords = ["below", "boundary", "above", "best", "unknown"]
     result = semantic_search.related_keywords(query, keywords)
-    assert [keyword for keyword, _ in result] == ["procurement", "supplier selection"]
-    assert model.encode.call_args_list[0].args == ("purchasing",)
+    assert [keyword for keyword, _ in result] == ["best", "above"]
+    assert model.encode.call_args_list[0].args == ("query",)
     assert model.encode.call_args_list[1].args == (keywords,)
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_expanded_search_uses_vendored_model(searchable, monkeypatch):
+    _, rows, _ = searchable
+    monkeypatch.setattr(semantic_search, "_cached_model", None)
+    async with AsyncSession(async_engine) as session:
+        await session.exec(
+            update(Transcription)
+            .where(Transcription.id == rows["keyword"].id)
+            .values(search_keywords=["procurement policy"])
+        )
+        await session.commit()
+    async with get_test_client() as client:
+        response = await client.get(
+            "/transcriptions/search", params={"search": "purchasing policy", "sources": "keyword"}
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["expanded_search"]
+        assert body["total_count"] == 1
+        assert body["items"][0]["id"] == str(rows["keyword"].id)
+        assert body["items"][0]["matches"][0]["snippet"] == "procurement policy"
+        assert body["items"][0]["matches"][0]["highlights"] == []
+        unrelated = await client.get(
+            "/transcriptions/search", params={"search": "giraffe conservation", "sources": "keyword"}
+        )
+        assert unrelated.status_code == 200
+        assert unrelated.json()["total_count"] == 0
+        assert not unrelated.json()["expanded_search"]
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_theme_model_failure_does_not_log_private_content(searchable, monkeypatch, capsys):
+    token, rows, _ = searchable
+    monkeypatch.setattr(
+        "backend.api.routes.transcriptions.embed_query", Mock(side_effect=FileNotFoundError("private-model-error"))
+    )
+    async with AsyncSession(async_engine) as session:
+        user = await session.get(User, rows["keyword"].user_id)
+        response = await search_transcriptions(session, user, Response(), search="private-query")
+    assert response.total_count == 0
+    assert not response.expanded_search
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert "Theme search model unavailable; keeping literal search results" in output
+    assert "private" not in output
+    assert token not in output
 
 
 @pytest.mark.asyncio(loop_scope="session")

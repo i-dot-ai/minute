@@ -195,10 +195,17 @@ module "worker" {
   ephemeral_storage = 40
 
   http_healthcheck = false
-  # The Temporal worker has no HTTP endpoint or heartbeat file to check. Temporal's own activity
-  # retries (and the STT heartbeat) handle worker loss, so a container healthcheck here would only
-  # risk flapping a healthy task.
-  container_healthcheck = null
+  # Readiness/liveness probe for the parent Temporal worker (comprised of sub-workers). Temporal's
+  # worker loss mechanism manages retries/workload sharing on worker loss, but doesn't manage ECS
+  # worker instance restarts for unhealthy tasks. Healthcheck reports ready when all sub-workers
+  # are ready.
+  container_healthcheck = {
+    command     = ["CMD-SHELL", "curl --fail http://localhost:8087/health || exit 1"]
+    interval    = 15
+    retries     = 3
+    startPeriod = 300
+    timeout     = 5
+  }
 }
 
 resource "aws_service_discovery_private_dns_namespace" "private_dns_namespace" {

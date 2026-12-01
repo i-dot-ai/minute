@@ -164,15 +164,15 @@ async def search_transcriptions(  # noqa: C901 # Keep matching and page validati
     filter_by: Annotated[TranscriptionListFilter | None, Query()] = None,
     sources: Annotated[
         tuple[TranscriptionSearchSource, ...],
-        Query(min_length=1, description="Repeat for multiple sources. Defaults to all four sources."),
+        Query(min_length=1, description="Repeat for multiple sources. Defaults to all sources."),
     ] = tuple(TranscriptionSearchSource),
 ) -> PaginatedTranscriptionSearchResponse:
     """Search selected sources within the current user's transcriptions.
 
-    Keywords are literal, case-insensitive substrings; they can span transcript entries,
+    Search terms are literal, case-insensitive substrings; they can span transcript entries or AI keywords,
     but cannot be combined across sources, speaker labels or summary versions.
     Speakers match stored labels, not mentions in speech. Results rank title, speaker,
-    summary, then transcript, newest first within each rank.
+    summary, transcript, then AI keyword, newest first within each rank.
     """
     response.headers["Cache-Control"] = "private, no-store"
     patterns = search_patterns(search)
@@ -204,7 +204,7 @@ async def search_transcriptions(  # noqa: C901 # Keep matching and page validati
                 Minute.minute_versions.and_(MinuteVersion.status == JobStatus.COMPLETED)
             )
         )
-    ids_by_source = {source: [] for source in ("title", "speaker", "summary", "transcript")}
+    ids_by_source = {source: [] for source in ("title", "speaker", "summary", "transcript", "keyword")}
     selected = set(sources)
     result_offset = (page - 1) * page_size
     batch_statement = statement.limit(SEARCH_BATCH_SIZE)
@@ -385,6 +385,7 @@ async def retry_transcription(
     transcription.status = JobStatus.AWAITING_START
     transcription.error = None
     transcription.dialogue_entries = None
+    transcription.search_keywords = None
     transcription.created_datetime = datetime.now(UTC)
 
     minute.template_name = request.template_name
@@ -414,6 +415,7 @@ async def get_transcription(
         id=transcription.id,
         status=transcription.status,
         dialogue_entries=transcription.dialogue_entries,
+        search_keywords=transcription.search_keywords,
         title=transcription.title,
         meeting_datetime=transcription.meeting_datetime,
         created_datetime=transcription.created_datetime,
@@ -453,6 +455,7 @@ async def save_transcription(
         id=transcription.id,
         status=transcription.status,
         dialogue_entries=transcription.dialogue_entries,
+        search_keywords=transcription.search_keywords,
         title=transcription.title,
         meeting_datetime=transcription.meeting_datetime,
         created_datetime=transcription.created_datetime,

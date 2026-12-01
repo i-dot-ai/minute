@@ -253,10 +253,10 @@ export const createTranscriptionTranscriptionsPost = <
  *
  * Search selected sources within the current user's transcriptions.
  *
- * Keywords are literal, case-insensitive substrings; they can span transcript entries,
+ * Search terms are literal, case-insensitive substrings; they can span transcript entries or AI keywords,
  * but cannot be combined across sources, speaker labels or summary versions.
  * Speakers match stored labels, not mentions in speech. Results rank title, speaker,
- * summary, then transcript, newest first within each rank.
+ * summary, transcript, then AI keyword, newest first within each rank.
  */
 export const searchTranscriptionsTranscriptionsSearchGet = <
   ThrowOnError extends boolean = false,

@@ -46,6 +46,7 @@ async def _seed_failed_transcription(
             error="boom",
             created_datetime=SEED_TIME,
             dialogue_entries=[{"speaker": "A", "text": "body", "start_time": 0.0, "end_time": 1.0}],
+            search_keywords=["old topic"],
         )
         session.add(transcription)
         recording = Recording(
@@ -238,6 +239,7 @@ async def test_retry_resets_existing_transcription(failed_transcription, started
         assert transcription.status == JobStatus.AWAITING_START
         assert transcription.error is None
         assert transcription.dialogue_entries is None
+        assert transcription.search_keywords is None
         assert transcription.created_datetime > SEED_TIME
 
         minute = await session.get(Minute, minute_id)

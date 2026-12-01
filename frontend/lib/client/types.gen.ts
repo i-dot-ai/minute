@@ -1154,6 +1154,10 @@ export type TranscriptionGetResponse = {
    * Dialogue Entries
    */
   dialogue_entries: Array<DialogueEntry> | null
+  /**
+   * Search Keywords
+   */
+  search_keywords?: Array<string> | null
   status: JobStatus
   /**
    * Created Datetime
@@ -1275,7 +1279,7 @@ export type TranscriptionSearchMatch = {
   /**
    * Snippet Start
    *
-   * UTF-16 offset in the title, entry text, summary plain text, or speaker label.
+   * UTF-16 offset in the title, entry text, summary plain text, speaker label, or AI keyword.
    */
   snippet_start: number
   /**
@@ -1375,6 +1379,7 @@ export type TranscriptionSearchSource =
   | 'transcript'
   | 'summary'
   | 'speaker'
+  | 'keyword'
 
 /**
  * ValidationError
@@ -1611,7 +1616,7 @@ export type SearchTranscriptionsTranscriptionsSearchGetData = {
     /**
      * Sources
      *
-     * Repeat for multiple sources. Defaults to all four sources.
+     * Repeat for multiple sources. Defaults to all sources.
      */
     sources?: Array<TranscriptionSearchSource>
   }

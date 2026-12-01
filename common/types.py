@@ -47,13 +47,14 @@ class TranscriptionSearchSource(StrEnum):
     TRANSCRIPT = "transcript"
     SUMMARY = "summary"
     SPEAKER = "speaker"
+    KEYWORD = "keyword"
 
 
 class TranscriptionSearchMatch(BaseModel):
     source: TranscriptionSearchSource
     snippet: str
     snippet_start: int = Field(
-        description="UTF-16 offset in the title, entry text, summary plain text, or speaker label."
+        description="UTF-16 offset in the title, entry text, summary plain text, speaker label, or AI keyword."
     )
     highlights: list[SearchHighlight]
     entry_index: int | None = None
@@ -156,6 +157,7 @@ class TranscriptionGetResponse(BaseModel):
     title: str | None
     meeting_datetime: datetime
     dialogue_entries: list[DialogueEntry] | None
+    search_keywords: list[str] | None = None
     status: JobStatus
     created_datetime: datetime
     error: str | None = None

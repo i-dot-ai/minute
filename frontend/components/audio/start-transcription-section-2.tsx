@@ -94,10 +94,8 @@ function getSelectedOptionValue(
 
 export const StartTranscriptionSection = ({
   showMeetingDate = false,
-  showLanguage = true,
 }: {
   showMeetingDate?: boolean
-  showLanguage?: boolean
 }) => {
   const form = useFormContext<TranscriptionForm>()
   const queryClient = useQueryClient()
@@ -235,7 +233,7 @@ export const StartTranscriptionSection = ({
           ))}
         </select>
       </div>
-      {showLanguage && showWelshLanguageOption ? (
+      {showWelshLanguageOption ? (
         <fieldset className="govuk-fieldset govuk-!-margin-bottom-2 flex items-center gap-2">
           <div>
             <legend className="govuk-fieldset__legend govuk-!-margin-bottom-0">

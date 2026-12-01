@@ -21,7 +21,6 @@ export const GenerateSummaryDialog = ({
   disabled = false,
   errorText,
   showMeetingDate = false,
-  showLanguage = true,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -30,7 +29,6 @@ export const GenerateSummaryDialog = ({
   disabled?: boolean
   errorText?: string
   showMeetingDate?: boolean
-  showLanguage?: boolean
 }) => {
   const form = useFormContext<TranscriptionForm>()
   // Check the date before confirming, so a half-typed date can't stop a live
@@ -64,10 +62,7 @@ export const GenerateSummaryDialog = ({
             You can select a new template later if needed
           </p>
         )}
-        <StartTranscriptionSection
-          showMeetingDate={showMeetingDate}
-          showLanguage={showLanguage}
-        />
+        <StartTranscriptionSection showMeetingDate={showMeetingDate} />
         {errorText && (
           <Alert variant="destructive">
             <AlertDescription>{errorText}</AlertDescription>

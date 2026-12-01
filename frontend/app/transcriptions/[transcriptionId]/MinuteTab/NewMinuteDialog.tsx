@@ -112,7 +112,6 @@ export function NewMinuteDialog({
       </button>
       <FormProvider {...form}>
         <GenerateSummaryDialog
-          showLanguage={false}
           open={open}
           onOpenChange={setOpen}
           onConfirm={form.handleSubmit(onSubmit)}

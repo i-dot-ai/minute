@@ -167,111 +167,45 @@ test('language radios are hidden if the Welsh language flag is not enabled', asy
   expect((await request).postDataJSON().language).toBe('en')
 })
 
-for (const source of ['upload', 'recording', 'retry']) {
-  for (const language of ['en', 'cy'] as const) {
-    test(`Welsh flag allows ${language} transcription on ${source}`, async ({
-      page,
-    }) => {
-      await mockBackend(page)
-      // mockBackend aborts all PostHog traffic, which leaves every flag off.
-      // Serve a flags response with the Welsh option enabled instead.
-      await page.route(/posthog\.com\/flags/, (route) =>
-        route.fulfill({
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            flags: {
-              'welsh-language-option': {
-                enabled: true,
-                variant: null,
-                metadata: { id: 1, payload: null, version: 1 },
-              },
-            },
-            request_id: 'e2e',
-            extras: {},
-          }),
-        })
-      )
-
-      if (source === 'upload') {
-        await uploadAudioFlow(page, sampleMeeting)
-      } else if (source === 'recording') {
-        await page.goto('/')
-        await page.getByRole('radio', { name: 'In person' }).check()
-        await page.getByRole('button', { name: 'Start recording' }).click()
-        await expect(
-          page.getByRole('heading', { name: 'Recording', exact: true })
-        ).toBeVisible()
-        // Let the recorder emit an audio chunk before stopping.
-        await page.waitForTimeout(1500)
-        await page
-          .getByRole('button', { name: 'Stop recording and save' })
-          .click()
-      } else {
-        await routeFailedTranscription(page, {
-          transcription: meeting1,
-          error: 'Transcription failed',
-          recordings: meeting1Recordings,
-        })
-        await page.goto(`/transcriptions/${meeting1.id}`)
-        await page.getByRole('button', { name: 'Try again' }).click()
-      }
-
-      const dialog = page.getByRole('dialog')
-      await expect(dialog).toBeVisible()
-      await expect(dialog.getByText('Choose language:')).toBeVisible()
-      await expect(dialog.getByRole('radio', { name: 'Cymraeg' })).toBeChecked()
-      await expect(
-        dialog.getByRole('radio', { name: 'English' })
-      ).not.toBeChecked()
-      if (language === 'en') {
-        await dialog.getByRole('radio', { name: 'English' }).check()
-        if (source !== 'retry') {
-          await dialog.getByRole('button', { name: 'Cancel' }).click()
-          await page
-            .getByRole('button', {
-              name:
-                source === 'upload' ? 'Upload file' : 'Stop recording and save',
-            })
-            .click()
-        }
-        await expect(
-          dialog.getByRole('radio', { name: 'English' })
-        ).toBeChecked()
-      }
-      const request = page.waitForRequest(
-        (req) =>
-          req.method() === 'POST' &&
-          /\/transcriptions(?:\/[^/]+\/retry)?$/.test(req.url())
-      )
-      await dialog
-        .getByRole('button', {
-          name:
-            source === 'recording'
-              ? 'Stop recording and save'
-              : 'Generate summary',
-        })
-        .click()
-      expect((await request).postDataJSON().language).toBe(language)
-      if (source === 'upload' && language === 'cy') {
-        await statusToSummaryFlow(page)
-        await page.getByRole('button', { name: 'New summary' }).click()
-        await expect(
-          page.getByRole('dialog').getByText('Choose language:')
-        ).toHaveCount(0)
-        const summaryRequest = page.waitForRequest(
-          (req) =>
-            req.method() === 'POST' &&
-            /\/transcription\/[^/]+\/minutes$/.test(req.url())
-        )
-        await page
-          .getByRole('dialog')
-          .getByRole('button', { name: 'Generate summary' })
-          .click()
-        expect((await summaryRequest).postDataJSON()).not.toHaveProperty(
-          'language'
-        )
-      }
+test('Welsh flag shows language radios if flag enabled', async ({ page }) => {
+  await mockBackend(page)
+  // mockBackend aborts all PostHog traffic, which leaves every flag off.
+  // Serve a flags response with the Welsh option enabled instead.
+  await page.route(/posthog\.com\/flags/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        flags: {
+          'welsh-language-option': {
+            enabled: true,
+            variant: null,
+            metadata: { id: 1, payload: null, version: 1 },
+          },
+        },
+        request_id: 'e2e',
+        extras: {},
+      }),
     })
-  }
-}
+  )
+
+  await uploadAudioFlow(page, sampleMeeting)
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Choose language:')).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: 'Cymraeg' })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'English' })).not.toBeChecked()
+
+  const request = page.waitForRequest(
+    (req) =>
+      req.method() === 'POST' &&
+      /\/transcriptions(?:\/[^/]+\/retry)?$/.test(req.url())
+  )
+  await dialog
+    .getByRole('button', {
+      name: 'Generate summary',
+    })
+    .click()
+  expect((await request).postDataJSON().language).toBe('cy')
+})

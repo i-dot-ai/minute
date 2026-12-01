@@ -4,6 +4,7 @@ from enum import StrEnum, auto
 
 from pydantic import AwareDatetime, BaseModel, Field
 
+from common.authz import Permission, RoleName
 from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, TemplateType
 
 
@@ -23,6 +24,7 @@ class TranscriptionMetadata(BaseModel):
     status: JobStatus
     expiring: bool
     no_speech_detected: bool = Field(default=False, description="Transcription completed without detected speech.")
+    org_id: uuid.UUID | None = Field(default=None, description="Owning organisation, or null if personal.")
 
 
 class PaginatedTranscriptionsResponse(BaseModel):
@@ -96,6 +98,9 @@ class TranscriptionRetryRequest(BaseModel):
 
 class RecordingCreateRequest(BaseModel):
     file_extension: str
+    org_id: uuid.UUID | None = Field(
+        default=None, description="Owning organisation. Omit or null to save to the user's personal space."
+    )
 
 
 class RecordingCreateResponse(BaseModel):
@@ -128,6 +133,10 @@ class GetUserResponse(BaseModel):
     default_template_name: str | None = None
 
 
+class MyPermissionsResponse(BaseModel):
+    permissions: list[Permission]
+
+
 class SetDisplayNameRequest(BaseModel):
     # "None" clears the stored name so it derives the name from the email again
     # Distinct from blank strings which are rejected by the route
@@ -152,6 +161,7 @@ class TranscriptionGetResponse(BaseModel):
     created_datetime: datetime
     error: str | None = None
     no_speech_detected: bool = Field(default=False, description="Transcription completed without detected speech.")
+    org_id: uuid.UUID | None = Field(default=None, description="Owning organisation, or null if personal.")
 
 
 class SingleRecording(BaseModel):
@@ -361,3 +371,67 @@ class HourlyStatusResponse(BaseModel):
     partial: bool = Field(description="Timing read limit reached; counts and failure rates are not capped")
     hours: list[StatusBucket] = Field(description="Oldest first, bucketed by close time; last hour is partial")
     last_10_minutes: StatusBucket = Field(description="Runs that closed in the 10 minutes before collected_at")
+
+
+class OrgMember(BaseModel):
+    """A member of an organisation, as surfaced to permissions admins."""
+
+    user_id: uuid.UUID
+    email: str
+    is_active: bool
+    roles: list[RoleName]
+
+
+class OrgMembersResponse(BaseModel):
+    org_id: uuid.UUID
+    members: list[OrgMember]
+
+
+class OrgCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+class OrgUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+class OrgSummary(BaseModel):
+    """An organisation entity, as returned by organisation CRUD actions."""
+
+    id: uuid.UUID
+    name: str
+    is_active: bool
+
+
+class OrgListResponse(BaseModel):
+    orgs: list[OrgSummary]
+
+
+class MyOrg(OrgSummary):
+    """An org the caller is an active member of, with their authz context."""
+
+    roles: list[RoleName]
+    my_permissions: list[Permission]
+
+
+class MyOrgsResponse(BaseModel):
+    orgs: list[MyOrg]
+
+
+class AddOrgMemberRequest(BaseModel):
+    """Add an existing user to an org by email, optionally with initial roles."""
+
+    email: str = Field(min_length=1, max_length=320)
+    roles: list[RoleName] = Field(default_factory=list)
+
+
+class AddRolesRequest(BaseModel):
+    """Grant one or more roles to an existing member."""
+
+    roles: list[RoleName] = Field(min_length=1)
+
+
+class AssignableRolesResponse(BaseModel):
+    """Role names a permissions admin may grant to members within an org."""
+
+    roles: list[RoleName]

@@ -37,7 +37,7 @@ export default function TranscriptionsPage() {
                 . Go to{' '}
                 <Link
                   className="govuk-link govuk-link--no-visited-state"
-                  href="/profile#settings"
+                  href="/profile"
                 >
                   your account settings
                 </Link>{' '}

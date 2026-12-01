@@ -1,9 +1,11 @@
 """Organisation membership and role management."""
 
 import logging
+import math
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlmodel import col, select
 
@@ -19,7 +21,10 @@ from common.types import (
     AddRolesRequest,
     AssignableRolesResponse,
     OrgMember,
+    OrgMemberListFilter,
     OrgMembersResponse,
+    PaginatedOrgMembersResponse,
+    SearchHighlight,
 )
 
 members_router = APIRouter(tags=["Organisations"])
@@ -110,12 +115,79 @@ def _add_roles(membership: Membership, roles: list[RoleName]) -> None:
 
 @members_router.get(
     "/organisations/{org_id}/members",
-    response_model=OrgMembersResponse,
+    response_model=PaginatedOrgMembersResponse,
     dependencies=[Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
 )
-async def list_org_members(org_id: UUID, session: SQLSessionDep) -> OrgMembersResponse:
-    """List the members of an organisation."""
-    return await _members_response(session, org_id)
+async def list_org_members(
+    org_id: UUID,
+    session: SQLSessionDep,
+    page: Annotated[int, Query(ge=1, description="Page number (starts from 1)")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, description="Number of items per page")] = 20,
+    filter_by: Annotated[OrgMemberListFilter | None, Query()] = None,
+    search: Annotated[str | None, Query(max_length=100, description="Match against member email")] = None,
+) -> PaginatedOrgMembersResponse:
+    """List the members of an organisation, paginated.
+
+    Only active members are returned; ordering is by email so pages are
+    deterministic.
+    """
+    filters = [
+        Membership.org_id == org_id,
+        Membership.is_active.is_(True),  # type: ignore[attr-defined]
+    ]
+    if filter_by == OrgMemberListFilter.ADMINS:
+        filters.append(col(Membership.roles).contains([RoleName.PERMISSIONS_ADMIN]))
+    search_term = search.strip() if search else None
+    if search_term:
+        escaped = search_term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        filters.append(col(User.email).ilike(f"%{escaped}%"))
+
+    count_statement = (
+        select(func.count()).select_from(Membership).join(User, User.id == Membership.user_id).where(*filters)
+    )
+    statement = (
+        select(
+            Membership.user_id,
+            User.email,
+            Membership.is_active,
+            Membership.roles,
+        )
+        .join(User, User.id == Membership.user_id)
+        .where(*filters)
+        .order_by(func.lower(User.email))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+
+    total_count = (await session.exec(count_statement)).one()
+    rows = (await session.exec(statement)).all()
+
+    members = []
+    for row in rows:
+        email_match = None
+        if search_term:
+            # Highlight the same term the SQL filter matched on.
+            idx = row.email.lower().find(search_term.lower())
+            if idx >= 0:
+                email_match = SearchHighlight(start=idx, end=idx + len(search_term))
+        members.append(
+            OrgMember(
+                user_id=row.user_id,
+                email=row.email,
+                is_active=row.is_active,
+                roles=list(row.roles),
+                email_match=email_match,
+            )
+        )
+
+    return PaginatedOrgMembersResponse(
+        org_id=org_id,
+        members=members,
+        total_count=total_count,
+        page=page,
+        page_size=page_size,
+        total_pages=math.ceil(total_count / page_size) or 1,
+    )
 
 
 @members_router.get(

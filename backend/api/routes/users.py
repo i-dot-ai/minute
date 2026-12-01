@@ -57,6 +57,7 @@ async def get_my_organisations(user: UserDep, session: SQLSessionDep) -> MyOrgsR
                 id=org.id,
                 name=org.name,
                 is_active=org.is_active,
+                data_retention_days=org.data_retention_days,
                 roles=roles,
                 my_permissions=sorted(perms),
             )

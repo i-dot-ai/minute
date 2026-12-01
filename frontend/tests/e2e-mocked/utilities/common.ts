@@ -16,6 +16,7 @@ export const PAGES_TO_TEST = [
   `/templates/${userTemplates[0].id}`,
   '/support',
   '/profile',
+  '/organisation',
   '/legal',
   '/lega/privacy',
   '/legal/accessibility',

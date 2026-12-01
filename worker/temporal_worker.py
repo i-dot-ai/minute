@@ -25,6 +25,7 @@ from temporalio.client import (
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Worker
 
+from common.llm.client import ModelTier, model_for
 from common.sentry import init_sentry
 from common.settings import get_settings
 from common.workflows import activities
@@ -101,7 +102,7 @@ async def main() -> None:
     await _ensure_cleanup_schedule(client)
     await _ensure_metrics_schedule(client)
 
-    llm_cap = max(settings.MAX_LLM_PROCESSES, 1)
+    llm_cap = max(settings.LLM_MAX_CONCURRENCY, 1)
     # One Worker per task queue. Slots per queue = that resource's cap in this process;
     # extra tasks wait on the server (no timeout is consumed while waiting).
     workers = [
@@ -138,6 +139,12 @@ async def main() -> None:
         settings.STT_MAX_CONCURRENCY,
         LLM_TASK_QUEUE,
         llm_cap,
+    )
+    logger.info(
+        "LLM provider: %s, primary model: %s, lightweight model: %s",
+        settings.LLM_PROVIDER,
+        model_for(ModelTier.PRIMARY),
+        model_for(ModelTier.LIGHTWEIGHT),
     )
 
     stop = asyncio.Event()

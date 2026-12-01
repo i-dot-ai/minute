@@ -16,6 +16,7 @@ export default function RecordPage() {
     uploadTemplate,
     uploadAgenda,
     uploadMeetingTime,
+    uploadLanguage,
     devices,
     selectedDeviceId,
     reset,
@@ -74,6 +75,7 @@ export default function RecordPage() {
               template={uploadTemplate}
               agenda={uploadAgenda}
               meetingTime={uploadMeetingTime}
+              language={uploadLanguage}
               onDiscard={handleDiscard}
               onStarted={handleStarted}
             />

@@ -13,6 +13,25 @@ from common.workflows.transcription import workflow_id
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["en", "cy"])
+async def test_start_transcription_passes_language_without_losing_metadata(monkeypatch, language):
+    client = SimpleNamespace(start_workflow=AsyncMock())
+    monkeypatch.setattr(temporal, "get_temporal_client", AsyncMock(return_value=client))
+    tid, mid, uid, vid = [uuid.uuid4() for _ in range(4)]
+    await temporal.start_transcription_workflow(tid, mid, user_id=uid, minute_version_id=vid, language=language)
+    client.start_workflow.assert_awaited_once()
+    kwargs = client.start_workflow.call_args.kwargs
+    assert kwargs["args"] == (str(mid), language)
+    assert kwargs["id"] == workflow_id(str(tid))
+    assert {pair.key.name: pair.value for pair in kwargs["search_attributes"]} == {
+        "UserId": str(uid),
+        "TranscriptionId": str(tid),
+        "MinuteId": str(mid),
+        "MinuteVersionId": str(vid),
+    }
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", list(WorkflowExecutionStatus))
 async def test_transcription_workflow_running_checks_latest_run(monkeypatch, status):
     transcription_id = uuid.uuid4()

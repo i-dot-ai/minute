@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum, auto
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
@@ -83,6 +84,7 @@ class TranscriptionCreateRequest(BaseModel):
     recording_id: uuid.UUID
     template_name: str
     template_id: uuid.UUID | None = None
+    language: Literal["en", "cy"] = "en"
     agenda: str | None = None
     title: str | None = None
     meeting_datetime: AwareDatetime | None = Field(
@@ -93,6 +95,7 @@ class TranscriptionCreateRequest(BaseModel):
 class TranscriptionRetryRequest(BaseModel):
     template_name: str
     template_id: uuid.UUID | None = None
+    language: Literal["en", "cy"] = "en"
     agenda: str | None = None
 
 

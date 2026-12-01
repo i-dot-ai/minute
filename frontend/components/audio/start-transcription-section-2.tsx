@@ -100,6 +100,7 @@ export const StartTranscriptionSection = ({
   const form = useFormContext<TranscriptionForm>()
   const queryClient = useQueryClient()
   const selectedTemplate = form.watch('template')
+  const selectedLanguage = form.watch('language')
   const { data: defaultTemplates = [] } = useQuery(
     getTemplatesTemplatesGetOptions()
   )
@@ -109,6 +110,14 @@ export const StartTranscriptionSection = ({
   const showWelshLanguageOption = useFeatureFlagEnabled(
     FeatureFlags.WelshLanguageOption
   )
+  useEffect(() => {
+    // Keep the default in sync with flags and form resets, but preserve an explicit choice.
+    if (!showWelshLanguageOption || !form.getFieldState('language').isDirty) {
+      form.resetField('language', {
+        defaultValue: showWelshLanguageOption ? 'cy' : 'en',
+      })
+    }
+  }, [showWelshLanguageOption, selectedLanguage, form])
 
   const { mutate: setDefault, isPending: isSettingDefault } = useMutation({
     ...updateDefaultTemplateUsersDefaultTemplatePatchMutation(),
@@ -239,10 +248,9 @@ export const StartTranscriptionSection = ({
               <input
                 className="govuk-radios__input"
                 id="cymraeg"
-                name="language"
                 type="radio"
-                value="cymraeg"
-                defaultChecked
+                value="cy"
+                {...form.register('language')}
               />
               <label
                 className="govuk-label govuk-radios__label"
@@ -255,9 +263,9 @@ export const StartTranscriptionSection = ({
               <input
                 className="govuk-radios__input"
                 id="english"
-                name="language"
                 type="radio"
-                value="english"
+                value="en"
+                {...form.register('language')}
               />
               <label
                 className="govuk-label govuk-radios__label"

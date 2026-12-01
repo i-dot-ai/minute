@@ -11,6 +11,7 @@ from datetime import timedelta
 import pytest
 from temporalio import activity
 from temporalio.client import WorkflowFailureError
+from temporalio.converter import DataConverter
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
@@ -105,13 +106,16 @@ def _workers(client, by_queue: dict, *, workflows=(wf.TranscriptionWorkflow,), *
     ]
 
 
-async def _run(**kwargs) -> tuple[list, dict, dict]:
+async def _run(language=None, **kwargs) -> tuple[list, dict, dict]:
     calls: list = []
     async with await WorkflowEnvironment.start_time_skipping() as env:
         workers = _workers(env.client, _activities(calls, **kwargs))
         async with workers[0], workers[1], workers[2]:
             outcome = await env.client.execute_workflow(
-                wf.TranscriptionWorkflow.run, MINUTE_ID, id=wf.workflow_id(TRANSCRIPTION_ID), task_queue=wf.TASK_QUEUE
+                wf.TranscriptionWorkflow.run,
+                args=[MINUTE_ID] if language is None else [MINUTE_ID, language],
+                id=wf.workflow_id(TRANSCRIPTION_ID),
+                task_queue=wf.TASK_QUEUE,
             )
     return [name for name, _ in calls], outcome, dict(calls)
 
@@ -149,6 +153,7 @@ async def test_happy_path_runs_every_step_with_expected_routing_and_timeouts():
     assert seen["transcribe_heartbeat_timeout"] == timedelta(seconds=90)
     params = seen["transcribe_input"]
     assert params.minute_id == MINUTE_ID
+    assert params.language == "en"
     # Azure's budget leaves room inside the activity timeout for the mp3 download
     assert params.stt_timeout_seconds == (expected - wf.STT_DOWNLOAD_MARGIN).total_seconds()
 
@@ -183,6 +188,25 @@ def test_stt_timeout_scales_with_audio_duration():
         (7200, timedelta(minutes=17)),
     ):
         assert wf.stt_timeout(duration) == expected
+
+
+@pytest.mark.asyncio
+async def test_older_transcription_activity_input_defaults_to_english():
+    payloads = await DataConverter.default.encode([{"minute_id": MINUTE_ID, "stt_timeout_seconds": 240.0}])
+    assert await DataConverter.default.decode(payloads, [wf.TranscribeInput]) == [
+        wf.TranscribeInput(minute_id=MINUTE_ID, stt_timeout_seconds=240.0, language="en")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_welsh_language_only_changes_transcription_and_its_budget():
+    seen = {}
+    calls, outcome, _ = await _run(language="cy", seen=seen, audio=wf.PreparedAudio(duration_seconds=60))
+    _assert_all_steps_ran(calls)
+    assert outcome[wf.SUMMARISE] == "ok"
+    assert seen["transcribe_input"].language == "cy"
+    assert seen["transcribe_input"].stt_timeout_seconds == 960
+    assert seen["transcribe_timeout"] == timedelta(seconds=960) + wf.STT_DOWNLOAD_MARGIN
 
 
 @pytest.mark.asyncio

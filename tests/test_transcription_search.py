@@ -14,7 +14,7 @@ from sqlmodel import col, delete
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.routes.transcriptions.router import search_transcriptions
-from backend.utils.transcription_search import search_patterns, search_previews, summary_plain_text
+from backend.utils.transcription_search import matching_sources, search_patterns, search_previews, summary_plain_text
 from common.auth import get_user_info
 from common.authz import ActorPermissions, Permission
 from common.database.postgres_database import async_engine
@@ -87,16 +87,62 @@ def test_excerpts_are_bounded_and_locate_later_hits():
     assert all(len(match.snippet) <= 103 for match in overlapping)
 
 
+@pytest.mark.parametrize(
+    ("keywords", "status", "selected", "search", "expected"),
+    [
+        (
+            ["😀 Procurement", "Records retention", "unrelated"],
+            JobStatus.COMPLETED,
+            {"keyword"},
+            "PROCUREMENT retention",
+            ["😀 Procurement", "Records retention"],
+        ),
+        (["Procurement"], JobStatus.COMPLETED, {"title", "keyword"}, "procurement retention", []),
+        (["100%_\\"], JobStatus.COMPLETED, {"keyword"}, "100%_\\", ["100%_\\"]),
+        (None, JobStatus.COMPLETED, {"keyword"}, "procurement", []),
+        ([], JobStatus.COMPLETED, {"keyword"}, "procurement", []),
+        (["Procurement"], JobStatus.IN_PROGRESS, {"keyword"}, "procurement", []),
+        (["Procurement"], JobStatus.FAILED, {"keyword"}, "procurement", []),
+        (["Procurement"], JobStatus.COMPLETED, {"transcript"}, "procurement", []),
+    ],
+)
+def test_keyword_matches_are_literal_and_require_all_terms_in_the_keyword_list(
+    keywords, status, selected, search, expected
+):
+    row = Transcription(status=status, search_keywords=keywords, title="Retention", dialogue_entries=[])
+    patterns = search_patterns(search)
+    matches, truncated = search_previews(matching_sources(row, patterns, selected), patterns)
+    assert not truncated
+    assert [match.snippet for match in matches] == expected
+    for match in matches:
+        assert match.source == "keyword"
+        assert match.snippet_start == 0
+        assert match.entry_index is None
+        assert match.start_time is None
+        assert match.minute_id is None
+    if expected and expected[0] == "😀 Procurement":
+        assert matches[0].highlights[0].start == 3
+
+
+def test_keyword_previews_are_bounded():
+    row = Transcription(status=JobStatus.COMPLETED, search_keywords=[f"Procurement {index}" for index in range(5)])
+    patterns = search_patterns("procurement")
+    matches, truncated = search_previews(matching_sources(row, patterns, {"keyword"}), patterns)
+    assert len(matches) == 3
+    assert truncated
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("page_size", [1, 2, 3])
 @pytest.mark.parametrize(
     ("sources", "search", "expected_indices", "deleted_index"),
     [
-        (tuple(TranscriptionSearchSource), "budget", (3, 7, 2, 6, 1, 5, 0, 4), None),
-        ((TranscriptionSearchSource.TRANSCRIPT,), "budget", (0, 4, 7), None),
-        ((TranscriptionSearchSource.TRANSCRIPT, TranscriptionSearchSource.SUMMARY), "budget", (1, 5, 7, 0, 4), None),
+        (tuple(TranscriptionSearchSource), "budget", (4, 9, 3, 8, 2, 7, 1, 6, 0, 5), None),
+        ((TranscriptionSearchSource.TRANSCRIPT,), "budget", (1, 6, 9), None),
+        ((TranscriptionSearchSource.TRANSCRIPT, TranscriptionSearchSource.SUMMARY), "budget", (2, 7, 9, 1, 6), None),
+        ((TranscriptionSearchSource.KEYWORD,), "budget", (0, 5, 9), None),
         (tuple(TranscriptionSearchSource), "absent", (), None),
-        (tuple(TranscriptionSearchSource), "budget", (3, 7, 2, 6, 1, 5, 0, 4), 7),
+        (tuple(TranscriptionSearchSource), "budget", (4, 9, 3, 8, 2, 7, 1, 6, 0, 5), 9),
     ],
 )
 async def test_search_ranks_sources_before_date_and_paginates(
@@ -111,14 +157,15 @@ async def test_search_ranks_sources_before_date_and_paginates(
     )
     now = datetime.now(UTC)
     rows = []
-    # Newer transcript matches must rank below older title, speaker and summary matches.
-    for index, source in enumerate(("transcript", "summary", "speaker", "title") * 2):
-        multiple_sources = index == 7
+    # Even newer AI keyword matches must rank below every direct match.
+    for index, source in enumerate(("keyword", "transcript", "summary", "speaker", "title") * 2):
+        multiple_sources = index == 9
         row = Transcription(
             title="Budget" if source == "title" else "Unrelated",
             status=JobStatus.COMPLETED,
             created_datetime=now - timedelta(minutes=index),
             meeting_datetime=now - timedelta(minutes=index),
+            search_keywords=["Budget"] if source == "keyword" or multiple_sources else None,
             dialogue_entries=[
                 {
                     "speaker": "Budget" if source == "speaker" or multiple_sources else "Alex",
@@ -173,9 +220,9 @@ async def test_search_ranks_sources_before_date_and_paginates(
             assert parameters["id_1"] == expected_page
             assert user.id in parameters.values()
         for item in response.items:
-            if item.id == rows[7].id:
+            if item.id == rows[9].id:
                 assert [match.source for match in item.matches] == [
-                    source for source in ("title", "speaker", "summary", "transcript") if source in sources
+                    source for source in ("title", "speaker", "summary", "transcript", "keyword") if source in sources
                 ]
 
 
@@ -240,6 +287,8 @@ async def searchable():
             ("foreign", foreign.id, JobStatus.COMPLETED, f"{token} approval", [f"{token} approval"]),
             ("speaker", own.id, JobStatus.COMPLETED, "Unrelated", ["Discussed the next steps."] * 4),
             ("split_speakers", own.id, JobStatus.COMPLETED, "Unrelated", ["Nothing relevant."] * 2),
+            ("keyword", own.id, JobStatus.COMPLETED, "Unrelated", []),
+            ("keyword_cross_source", own.id, JobStatus.COMPLETED, "Unrelated", [token]),
         ]
         for index, (key, user_id, status, title, entries) in enumerate(specifications):
             row = Transcription(
@@ -264,6 +313,10 @@ async def searchable():
         rows["foreign"].dialogue_entries = [
             {**entry, "speaker": f"Alex {token}"} for entry in rows["foreign"].dialogue_entries
         ]
+        rows["keyword"].search_keywords = [f"😀 {token}", "Approval", "unrelated"]
+        rows["keyword_cross_source"].search_keywords = ["approval"]
+        for key in ("processing", "foreign"):
+            rows[key].search_keywords = [f"{token} approval"]
         await session.flush()
         versions = {}
         for key, bodies in {
@@ -313,19 +366,25 @@ async def test_search_ownership_sources_history_and_pagination(searchable, monke
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "private, no-store"
         body = response.json()
-        assert body["total_count"] == 3
+        assert body["total_count"] == 4
         assert body["total_pages"] == 2
         assert [item["id"] for item in body["items"]] == [str(rows[key].id) for key in ("title", "history")]
         assert body["items"][0]["matches"][0]["source"] == "title"
 
         second = (await client.get("/transcriptions/search", params={**params, "page": 2})).json()
-        assert second["total_count"] == 3
+        assert second["total_count"] == 4
+        assert [item["id"] for item in second["items"]] == [str(rows[key].id) for key in ("transcript", "keyword")]
         assert second["items"][0]["id"] == str(rows["transcript"].id)
         transcript_matches = second["items"][0]["matches"]
         assert [match["entry_index"] for match in transcript_matches] == [0, 1]
         assert transcript_matches[0]["speaker"] == "Alex"
         assert transcript_matches[0]["start_time"] == 0.0
         assert transcript_matches[0]["highlights"] == [{"start": 3, "end": 3 + len(token)}]
+        keyword_item = second["items"][1]
+        assert "search_keywords" not in keyword_item
+        assert [match["source"] for match in keyword_item["matches"]] == ["keyword", "keyword"]
+        assert [match["snippet"] for match in keyword_item["matches"]] == [f"😀 {token}", "Approval"]
+        assert keyword_item["matches"][0]["highlights"] == [{"start": 3, "end": 3 + len(token)}]
         item = body["items"][1]
         assert item["id"] == str(rows["history"].id)
         assert item["matches_truncated"]
@@ -338,7 +397,12 @@ async def test_search_ownership_sources_history_and_pagination(searchable, monke
         assert failed["total_count"] == 1
         assert failed["items"][0]["id"] == str(rows["title"].id)
 
-        for source, key in (("title", "title"), ("transcript", "transcript"), ("summary", "history")):
+        for source, key in (
+            ("title", "title"),
+            ("transcript", "transcript"),
+            ("summary", "history"),
+            ("keyword", "keyword"),
+        ):
             scoped = await client.get("/transcriptions/search", params={**params, "sources": source})
             assert scoped.status_code == 200
             assert scoped.json()["total_count"] == 1
@@ -376,7 +440,7 @@ async def test_search_ownership_sources_history_and_pagination(searchable, monke
             json={"dialogue_entries": [{"text": "Changed", "speaker": "Alex", "start_time": 0, "end_time": 1}]},
         )
         assert edited.status_code == 200
-        assert (await client.get("/transcriptions/search", params=params)).json()["total_count"] == 2
+        assert (await client.get("/transcriptions/search", params=params)).json()["total_count"] == 3
 
 
 @pytest.mark.asyncio(loop_scope="session")

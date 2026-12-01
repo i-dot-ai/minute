@@ -66,8 +66,11 @@ function TranscriptionTableRow({
     minute: '2-digit',
     year: isEarlierYear ? '2-digit' : undefined,
   })
-  const searchMatch = transcription.matches?.filter(
-    ({ source }) => source !== 'title'
+  const searchMatch = transcription.matches?.find(
+    ({ source }) => source !== 'title' && source !== 'keyword'
+  )
+  const keywordMatches = transcription.matches?.filter(
+    ({ source }) => source === 'keyword'
   )
   const titleMatch = transcription.matches?.find(
     ({ source }) => source === 'title'
@@ -145,12 +148,21 @@ function TranscriptionTableRow({
             <p className="govuk-body-s govuk-!-margin-bottom-2 govuk-!-margin-top-1 md:hidden">
               {date}
             </p>
-            {searchMatch?.length ? (
+            {searchMatch && (
               <p className="govuk-body-s govuk-!-margin-bottom-0 govuk-!-margin-top-1">
-                <MatchSnippet match={searchMatch[0]} />
+                <MatchSnippet match={searchMatch} />
               </p>
-            ) : (
-              <></>
+            )}
+            {!searchMatch && !titleMatch && !!keywordMatches?.length && (
+              <p className="govuk-body-s govuk-!-margin-bottom-0 govuk-!-margin-top-1">
+                {keywordMatches.length === 1 ? 'Theme: ' : 'Themes: '}
+                {keywordMatches.map((match, index) => (
+                  <Fragment key={index}>
+                    {index > 0 && ', '}
+                    <MatchSnippet match={match} />
+                  </Fragment>
+                ))}
+              </p>
             )}
           </>
         )}

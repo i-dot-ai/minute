@@ -1,6 +1,7 @@
 'use client'
 
 import { PaginatedTranscriptions } from '@/components/recent-meetings/paginated-transcriptions'
+import { useLowerOfOrgAndPersonalDataRetention } from '@/hooks/useEffectiveRetention'
 import { getUserUsersMeGetOptions } from '@/lib/client/@tanstack/react-query.gen'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
@@ -8,6 +9,7 @@ import { Suspense } from 'react'
 
 export default function TranscriptionsPage() {
   const { data: user } = useQuery({ ...getUserUsersMeGetOptions() })
+  const { dataRetentionDays } = useLowerOfOrgAndPersonalDataRetention()
 
   return (
     <div className="govuk-main-wrapper">
@@ -26,10 +28,10 @@ export default function TranscriptionsPage() {
             {user && (
               <p className="govuk-body" id="tour-data-retention">
                 Transcriptions will be{' '}
-                {user.data_retention_days ? (
+                {dataRetentionDays ? (
                   <>
-                    deleted after {user.data_retention_days} day
-                    {user.data_retention_days > 1 ? 's' : ''}
+                    deleted after {dataRetentionDays} day
+                    {dataRetentionDays > 1 ? 's' : ''}
                   </>
                 ) : (
                   <>kept indefinitely</>

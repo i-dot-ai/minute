@@ -9,9 +9,9 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notFound } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
-import Link from 'next/link'
 import { OrgMembers } from '@/app/organisation/org-members'
 import { useGovukModule } from '@/hooks/use-govuk-module'
+import { RETENTION_DAY_OPTIONS } from '@/lib/retention-options'
 import { Suspense, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -203,66 +203,23 @@ export default function OrganisationPage() {
                             No organisation limit
                           </label>
                         </div>
-                        <div className="govuk-radios__item">
-                          <input
-                            className="govuk-radios__input"
-                            id="one-day"
-                            type="radio"
-                            value="1"
-                            {...form.register('dataRetention')}
-                          />
-                          <label
-                            className="govuk-label govuk-radios__label before:bg-white!"
-                            htmlFor="one-day"
-                          >
-                            1 day
-                          </label>
-                        </div>
-                        <div className="govuk-radios__item">
-                          <input
-                            className="govuk-radios__input"
-                            id="seven-days"
-                            type="radio"
-                            value="7"
-                            {...form.register('dataRetention')}
-                          />
-                          <label
-                            className="govuk-label govuk-radios__label before:bg-white!"
-                            htmlFor="seven-days"
-                          >
-                            7 days
-                          </label>
-                        </div>
-                        <div className="govuk-radios__item">
-                          <input
-                            className="govuk-radios__input"
-                            id="thirty-days"
-                            type="radio"
-                            value="30"
-                            {...form.register('dataRetention')}
-                          />
-                          <label
-                            className="govuk-label govuk-radios__label before:bg-white!"
-                            htmlFor="thirty-days"
-                          >
-                            30 days
-                          </label>
-                        </div>
-                        <div className="govuk-radios__item">
-                          <input
-                            className="govuk-radios__input"
-                            id="ninety-days"
-                            type="radio"
-                            value="90"
-                            {...form.register('dataRetention')}
-                          />
-                          <label
-                            className="govuk-label govuk-radios__label before:bg-white!"
-                            htmlFor="ninety-days"
-                          >
-                            90 days
-                          </label>
-                        </div>
+                        {RETENTION_DAY_OPTIONS.map((option) => (
+                          <div key={option.id} className="govuk-radios__item">
+                            <input
+                              className="govuk-radios__input"
+                              id={option.id}
+                              type="radio"
+                              value={`${option.days}`}
+                              {...form.register('dataRetention')}
+                            />
+                            <label
+                              className="govuk-label govuk-radios__label before:bg-white!"
+                              htmlFor={option.id}
+                            >
+                              {option.label}
+                            </label>
+                          </div>
+                        ))}
                       </div>
                     </fieldset>
                   </div>

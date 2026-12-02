@@ -9,6 +9,8 @@ import {
   updateDisplayNameUsersDisplayNamePatchMutation,
 } from '@/lib/client/@tanstack/react-query.gen'
 import { useGovukModule } from '@/hooks/use-govuk-module'
+import { useLowerOfOrgAndPersonalDataRetention } from '@/hooks/useEffectiveRetention'
+import { RETENTION_DAY_OPTIONS } from '@/lib/retention-options'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -27,6 +29,8 @@ export default function ProfilePage() {
     ...getMyOrganisationsUsersMeOrganisationsGetOptions(),
   })
   const [isEditing, setIsEditing] = useState(false)
+  const { dataRetentionDays, availableOrgRetentionDays } =
+    useLowerOfOrgAndPersonalDataRetention()
   const organisation = organisations?.orgs ? organisations.orgs[0] : null
   // Department-managed accounts cannot change their own retention period.
   const isBusinessAndTrade =
@@ -41,9 +45,7 @@ export default function ProfilePage() {
     if (!user) return
     form.reset({
       displayName: user.display_name,
-      dataRetention: user.data_retention_days
-        ? `${user.data_retention_days}`
-        : 'none',
+      dataRetention: dataRetentionDays ? `${dataRetentionDays}` : 'none',
     })
   }
 
@@ -203,6 +205,7 @@ export default function ProfilePage() {
                                 >
                                   organisation settings
                                 </Link>
+                                .
                               </p>
                             ) : (
                               <p className="govuk-hint">
@@ -245,87 +248,58 @@ export default function ProfilePage() {
                               >
                                 After this period the transcriptions, minutes
                                 and audio recording will be permanently deleted.
+                                {availableOrgRetentionDays !== null && (
+                                  <>
+                                    {` Your organisation has set a maximum data retention period of ${availableOrgRetentionDays} days.`}
+                                  </>
+                                )}
                               </div>
                               <div
                                 ref={radiosRef}
                                 className="govuk-radios govuk-radios--small"
                                 data-module="govuk-radios"
                               >
-                                <div className="govuk-radios__item">
-                                  <input
-                                    className="govuk-radios__input"
-                                    id="keep-indefinitely"
-                                    type="radio"
-                                    value="none"
-                                    {...form.register('dataRetention')}
-                                  />
-                                  <label
-                                    className="govuk-label govuk-radios__label before:bg-white!"
-                                    htmlFor="keep-indefinitely"
+                                {availableOrgRetentionDays === null && (
+                                  <div className="govuk-radios__item">
+                                    <input
+                                      className="govuk-radios__input"
+                                      id="keep-indefinitely"
+                                      type="radio"
+                                      value="none"
+                                      {...form.register('dataRetention')}
+                                    />
+                                    <label
+                                      className="govuk-label govuk-radios__label before:bg-white!"
+                                      htmlFor="keep-indefinitely"
+                                    >
+                                      Keep indefinitely
+                                    </label>
+                                  </div>
+                                )}
+                                {RETENTION_DAY_OPTIONS.filter(
+                                  (option) =>
+                                    availableOrgRetentionDays === null ||
+                                    option.days <= availableOrgRetentionDays
+                                ).map((option) => (
+                                  <div
+                                    key={option.id}
+                                    className="govuk-radios__item"
                                   >
-                                    Keep indefinitely
-                                  </label>
-                                </div>
-                                <div className="govuk-radios__item">
-                                  <input
-                                    className="govuk-radios__input"
-                                    id="one-day"
-                                    type="radio"
-                                    value="1"
-                                    {...form.register('dataRetention')}
-                                  />
-                                  <label
-                                    className="govuk-label govuk-radios__label before:bg-white!"
-                                    htmlFor="one-day"
-                                  >
-                                    1 day
-                                  </label>
-                                </div>
-                                <div className="govuk-radios__item">
-                                  <input
-                                    className="govuk-radios__input"
-                                    id="seven-days"
-                                    type="radio"
-                                    value="7"
-                                    {...form.register('dataRetention')}
-                                  />
-                                  <label
-                                    className="govuk-label govuk-radios__label before:bg-white!"
-                                    htmlFor="seven-days"
-                                  >
-                                    7 days
-                                  </label>
-                                </div>
-                                <div className="govuk-radios__item">
-                                  <input
-                                    className="govuk-radios__input"
-                                    id="thirty-days"
-                                    type="radio"
-                                    value="30"
-                                    {...form.register('dataRetention')}
-                                  />
-                                  <label
-                                    className="govuk-label govuk-radios__label before:bg-white!"
-                                    htmlFor="thirty-days"
-                                  >
-                                    30 days
-                                  </label>
-                                </div>
-                                <div className="govuk-radios__item">
-                                  <input
-                                    className="govuk-radios__input"
-                                    id="ninety-days"
-                                    type="radio"
-                                    value="90"
-                                    {...form.register('dataRetention')}
-                                  />
-                                  <label
-                                    className="govuk-label govuk-radios__label before:bg-white!"
-                                    htmlFor="ninety-days"
-                                  >
-                                    90 days
-                                  </label>
-                                </div>
+                                    <input
+                                      className="govuk-radios__input"
+                                      id={option.id}
+                                      type="radio"
+                                      value={`${option.days}`}
+                                      {...form.register('dataRetention')}
+                                    />
+                                    <label
+                                      className="govuk-label govuk-radios__label before:bg-white!"
+                                      htmlFor={option.id}
+                                    >
+                                      {option.label}
+                                    </label>
+                                  </div>
+                                ))}
                               </div>
                             </fieldset>
                           </div>
@@ -397,10 +371,10 @@ export default function ProfilePage() {
                             <td className="govuk-table__cell">
                               {' '}
                               Transcriptions will be{' '}
-                              {user.data_retention_days ? (
+                              {dataRetentionDays ? (
                                 <>
-                                  deleted after {user.data_retention_days} day
-                                  {user.data_retention_days > 1 ? 's' : ''}
+                                  deleted after {dataRetentionDays} day
+                                  {dataRetentionDays > 1 ? 's' : ''}
                                 </>
                               ) : (
                                 <>kept indefinitely</>

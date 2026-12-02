@@ -128,6 +128,14 @@ test('search terms are redacted from frontend telemetry', () => {
     ],
     ['/search?keywords=private', '/search'],
     [
+      '/organisation?search=alice@department.gov.uk&page=2',
+      '/organisation?page=2',
+    ],
+    [
+      '/api/proxy/organisations/abc/members?page=1&search=alice@department.gov.uk',
+      '/api/proxy/organisations/abc/members?page=1',
+    ],
+    [
       '/transcriptions/123/transcript#search-match?text=private',
       '/transcriptions/123/transcript',
     ],

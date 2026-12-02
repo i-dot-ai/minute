@@ -46,6 +46,27 @@ def test_search_queries_are_redacted_from_backend_telemetry():
     assert _redact_search_query(event, {})["request"] == {"url": "http://test/transcriptions/search"}
 
 
+def test_member_searches_are_redacted_from_backend_telemetry():
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        "",
+        0,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1", "GET", "/organisations/abc/members?search=alice@department.gov.uk", "1.1", 200),
+        None,
+    )
+    assert logging.getLogger("uvicorn.access").filter(record)
+    assert "alice" not in record.getMessage()
+    event = {
+        "request": {
+            "url": "http://test/organisations/abc/members?search=alice@department.gov.uk",
+            "query_string": "search=alice@department.gov.uk",
+        }
+    }
+    assert _redact_search_query(event, {})["request"] == {"url": "http://test/organisations/abc/members"}
+
+
 def test_html_extraction_and_literal_utf16_highlights():
     text = summary_plain_text(
         '<h2>😀 R&amp;D</h2><p class="hidden">bud<strong>get</strong> approval</p>'

@@ -61,7 +61,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
-    "@hey-api/openapi-ts": "^0.97.3",
+    "@hey-api/openapi-ts": "^0.99.0",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.16",
@@ -70,7 +70,7 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
-    "eslint": "^8.57.1",
+    "eslint": "^10.15.0",
     "eslint-config-next": "^15.5.28",
     "eslint-config-prettier": "^10.1.5",
     "prettier": "^3.5.3",
@@ -86,6 +86,7 @@
     "form-data@<=4.0.5": "4.0.6",
     "axios@<1.20.0": "1.20.0",
     "sharp@<0.35.5": "0.35.5",
-    "minimatch@<11.0.1": "11.0.1"
+    "minimatch@<11.0.8": "11.0.8",
+    "cross-spawn@<7.1.0": "7.1.0"
   }
 }

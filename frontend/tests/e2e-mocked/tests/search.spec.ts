@@ -310,21 +310,19 @@ test('a search with no matches shows the no results message', async ({
   await expect(page.getByRole('row', { name: meetingTitle })).toHaveCount(0)
 })
 
-test('expanded results explain related themes without literal highlighting', async ({
+test('expanded results bold related themes without an extra explanation', async ({
   page,
 }) => {
   await page.goto('/transcriptions')
   await searchFor(page, 'purchasing policy')
-  await expect(
-    page.getByText(
-      'No exact matches. Showing related transcriptions based on themes.'
-    )
-  ).toBeVisible()
   const row = page.getByRole('row', { name: meetingTitle })
   await expect(
     row.getByText('Related theme: procurement policy', { exact: true })
   ).toBeVisible()
-  await expect(row.locator('strong')).toHaveCount(0)
+  await expect(row.locator('strong')).toHaveText('procurement policy')
+  await expect(
+    page.getByText('No exact matches.', { exact: false })
+  ).toHaveCount(0)
   await searchFor(page, 'procurement')
   await expect(
     row.getByText('Theme: procurement', { exact: true })

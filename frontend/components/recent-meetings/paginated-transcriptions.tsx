@@ -371,14 +371,6 @@ export const PaginatedTranscriptions = () => {
         </div>
       ) : (
         <>
-          {paginatedResponse &&
-            'expanded_search' in paginatedResponse &&
-            paginatedResponse.expanded_search === true && (
-              <p className="govuk-body" role="status">
-                No exact matches. Showing related transcriptions based on
-                themes.
-              </p>
-            )}
           <TranscriptionsList
             transcriptions={transcriptions}
             offlineRecordings={visibleOfflineRecordings}

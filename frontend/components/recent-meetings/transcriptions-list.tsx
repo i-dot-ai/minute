@@ -19,6 +19,10 @@ import Link from 'next/link'
 import { Fragment, useCallback, useState } from 'react'
 
 function MatchSnippet({ match }: { match: TranscriptionSearchMatch }) {
+  if (match.source === 'keyword' && !match.highlights.length) {
+    return <strong>{match.snippet}</strong>
+  }
+
   let offset = 0
   return (
     <>

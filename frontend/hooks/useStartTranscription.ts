@@ -3,6 +3,7 @@ import { TranscriptionForm } from '@/components/audio/types'
 import {
   createRecordingRecordingsPostMutation,
   createTranscriptionTranscriptionsPostMutation,
+  getMyOrganisationsUsersMeOrganisationsGetOptions,
 } from '@/lib/client/@tanstack/react-query.gen'
 import { getFileExtension } from '@/lib/getFileExtension'
 import {
@@ -10,7 +11,7 @@ import {
   storeRecordingDurationSec,
 } from '@/lib/recording-duration'
 import { useRecordingDb } from '@/providers/transcription-db-provider'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import posthog from 'posthog-js'
 import { useCallback, useEffect, useState } from 'react'
@@ -22,6 +23,7 @@ export const useStartTranscription = (
   onStarted?: (transcriptionId: string) => void
 ) => {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { removeRecording } = useRecordingDb()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isError, setIsError] = useState(false)
@@ -85,8 +87,11 @@ export const useStartTranscription = (
           source,
         })
 
+        const { orgs } = await queryClient.fetchQuery(
+          getMyOrganisationsUsersMeOrganisationsGetOptions()
+        )
         const recordingData = await createRecording({
-          body: { file_extension },
+          body: { file_extension, org_id: orgs[0]?.id },
         })
         // Measured for the status page's estimate, but best-effort: it must not
         // gate transcription. Start it alongside the upload and await only the
@@ -125,6 +130,7 @@ export const useStartTranscription = (
       createTranscription,
       defaultValues?.recordingId,
       onStarted,
+      queryClient,
       removeRecording,
       router,
       uploadBlob,

@@ -419,7 +419,7 @@ export default function TranscriptPage({
           </div>
         </div>
         <div
-          className={`min-h-0 flex-1 overflow-y-auto ${isEditing ? 'bg-(--govuk-surface-background-colour)' : ''}`}
+          className={`min-h-0 flex-1 overflow-y-auto ${isEditing ? 'bg-[#f3f3f3]' : ''}`}
         >
           <div className="govuk-width-container govuk-width-container--with-secondary-nav">
             {isEditing ? (

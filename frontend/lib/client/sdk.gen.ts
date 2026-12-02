@@ -106,9 +106,15 @@ import type {
   ListOrganisationsOrganisationsGetData,
   ListOrganisationsOrganisationsGetErrors,
   ListOrganisationsOrganisationsGetResponses,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetData,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses,
   ListOrgMembersOrganisationsOrgIdMembersGetData,
   ListOrgMembersOrganisationsOrgIdMembersGetErrors,
   ListOrgMembersOrganisationsOrgIdMembersGetResponses,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
   ListTranscriptionsTranscriptionsGetData,
   ListTranscriptionsTranscriptionsGetErrors,
   ListTranscriptionsTranscriptionsGetResponses,
@@ -1061,3 +1067,40 @@ export const removeOrgMemberOrganisationsOrgIdMembersUserIdDelete = <
     RemoveOrgMemberOrganisationsOrgIdMembersUserIdDeleteErrors,
     ThrowOnError
   >({ url: '/organisations/{org_id}/members/{user_id}', ...options })
+
+/**
+ * List Org Audit Log
+ *
+ * Paginated audit log for everything in an org, newest first.
+ */
+export const listOrgAuditLogOrganisationsOrgIdAuditLogGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetData,
+    ThrowOnError
+  >
+) =>
+  (options.client ?? client).get<
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses,
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
+    ThrowOnError
+  >({ url: '/organisations/{org_id}/audit-log', ...options })
+
+/**
+ * List Transcription Audit Log
+ *
+ * Paginated audit log for a transcription and its child resources, newest first.
+ */
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet =
+  <ThrowOnError extends boolean = false>(
+    options: Options<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
+      ThrowOnError
+    >
+  ) =>
+    (options.client ?? client).get<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
+      ThrowOnError
+    >({ url: '/transcriptions/{transcription_id}/audit-log', ...options })

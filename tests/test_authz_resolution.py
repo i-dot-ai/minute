@@ -44,13 +44,14 @@ _BASELINE = {
     Permission.FILE_EDIT_OWN,
     Permission.FILE_DELETE_OWN,
     Permission.FILE_EXPORT_OWN,
+    Permission.AUDITLOG_VIEW_OWN,
 }
 
 
 EXPECTED_ROLE_PERMISSIONS = {
     RoleName.PERSONAL_DEFAULT: _BASELINE,
     RoleName.MEMBER: _BASELINE | {Permission.ORG_READ},
-    RoleName.FILE_ADMIN: {Permission.FILE_READ_ANY},
+    RoleName.FILE_ADMIN: {Permission.FILE_READ_ANY, Permission.AUDITLOG_VIEW_ANY},
     RoleName.PERMISSIONS_ADMIN: {Permission.MEMBERSHIP_MANAGE, Permission.ORG_UPDATE, Permission.ORG_ARCHIVE},
     RoleName.SERVICE_OWNER: {Permission.ORG_CREATE},
 }

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Mapped
 from sqlalchemy.sql.functions import now
 from sqlmodel import Field, Relationship, SQLModel, col, func
 
-from common.authz import Permission, RoleName
+from common.audit import AuditEventType
+from common.authz import AccessBasis, Permission, RoleName
 
 
 class DialogueEntry(TypedDict):
@@ -163,6 +164,36 @@ class Transcription(BaseTableMixin, table=True):
     def no_speech_detected(self) -> bool:
         """Whether transcription completed without any speech transcribed."""
         return self.status == JobStatus.COMPLETED and not self.dialogue_entries
+
+
+AUDITABLE_RESOURCES: tuple[type[SQLModel], ...] = (Transcription, Recording, Minute, MinuteVersion)
+ResourceType = StrEnum(
+    "ResourceType",
+    {model.__tablename__.upper(): model.__tablename__ for model in AUDITABLE_RESOURCES},
+)
+
+
+class AuditLog(BaseTableMixin, table=True):
+    """An append-only record of an audit-worthy event.
+
+    resource_id is a UUID rather than proper FK to avoid cascade delete if
+    content is deleted.
+    """
+
+    __tablename__ = "audit_log"
+    created_datetime: datetime = Field(sa_column=created_datetime_column(), default=None)
+    org_id: UUID | None = Field(default=None, index=True)
+    resource_type: ResourceType | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    resource_id: UUID | None = Field(default=None, index=True)
+    subject_user_id: UUID | None = Field(default=None, foreign_key="user.id", ondelete="SET NULL")
+    actor_user_id: UUID | None = Field(default=None, foreign_key="user.id", ondelete="SET NULL")
+    actor_email: str
+    event_type: AuditEventType = Field(sa_column=Column(Text, nullable=False))
+    access_basis: AccessBasis = Field(sa_column=Column(Text, nullable=False))
+    event_metadata: dict = Field(
+        default_factory=dict,
+        sa_column=Column("metadata", JSONB, nullable=False, server_default="'{}'::jsonb"),
+    )
 
 
 class TemplateType(StrEnum):

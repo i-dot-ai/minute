@@ -3,10 +3,11 @@ from datetime import datetime
 from enum import StrEnum, auto
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, computed_field
 
-from common.authz import Permission, RoleName
-from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, TemplateType
+from common.audit import AuditEventType
+from common.authz import AccessBasis, Permission, RoleName
+from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, ResourceType, TemplateType
 
 
 class TranscriptionListFilter(StrEnum):
@@ -82,6 +83,37 @@ class PaginatedTranscriptionSearchResponse(BaseModel):
     expanded_search: bool = Field(
         default=False, description="Related themes returned because literal search found no matches."
     )
+    total_count: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class AuditLogEntry(BaseModel):
+    """A single audit log record."""
+
+    id: uuid.UUID
+    created_datetime: datetime
+    org_id: uuid.UUID | None = None
+    actor_user_id: uuid.UUID | None = None
+    actor_email: str
+    event_type: AuditEventType
+    resource_type: ResourceType | None = None
+    resource_id: uuid.UUID | None = None
+    subject_user_id: uuid.UUID | None = None
+    access_basis: AccessBasis
+    metadata: dict = Field(default_factory=dict)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def reason(self) -> str | None:
+        """Justification, present only for privileged (any) access."""
+        value = self.metadata.get("reason")
+        return value if isinstance(value, str) else None
+
+
+class PaginatedAuditLogResponse(BaseModel):
+    items: list[AuditLogEntry]
     total_count: int
     page: int
     page_size: int

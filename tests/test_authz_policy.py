@@ -6,7 +6,7 @@ so here the context permission set is passed directly to ``can``.
 
 import uuid
 
-from common.authz import Action, ResourceOwnership, can
+from common.authz import AccessBasis, Action, ResourceOwnership, authorize_basis, can
 from common.database.postgres_models import Permission
 
 ME = uuid.uuid4()
@@ -21,10 +21,11 @@ MEMBER_SET = frozenset(
         Permission.FILE_EDIT_OWN,
         Permission.FILE_DELETE_OWN,
         Permission.FILE_EXPORT_OWN,
+        Permission.AUDITLOG_VIEW_OWN,
     }
 )
-# A file admin additionally holds read.any (but NOT edit/delete/export.any).
-FILE_ADMIN_SET = MEMBER_SET | {Permission.FILE_READ_ANY}
+
+FILE_ADMIN_SET = MEMBER_SET | {Permission.FILE_READ_ANY, Permission.AUDITLOG_VIEW_ANY}
 
 
 def test_member_can_act_on_own_content():
@@ -76,3 +77,44 @@ def test_personal_content_own_rule_uses_creator():
     assert can(ME, MEMBER_SET, Action.READ, mine)
     assert not can(ME, MEMBER_SET, Action.READ, not_mine)
     assert not can(ME, MEMBER_SET, Action.READ, orphan)
+
+
+def test_authorize_basis_reports_own_any_or_none():
+    own = ResourceOwnership(org_id=ORG, created_by_user_id=ME)
+    others = ResourceOwnership(org_id=ORG, created_by_user_id=OTHER)
+    # Owner reading own content -> OWN.
+    assert authorize_basis(ME, MEMBER_SET, Action.READ, own) == AccessBasis.OWN
+    # File admin reading someone else's content -> ANY (the reason-gated case).
+    assert authorize_basis(ME, FILE_ADMIN_SET, Action.READ, others) == AccessBasis.ANY
+    # Denied -> None.
+    assert authorize_basis(ME, MEMBER_SET, Action.READ, others) is None
+    assert authorize_basis(ME, frozenset(), Action.READ, own) is None
+
+
+def test_authorize_basis_prefers_own_over_any():
+    # An actor who is BOTH the owner and a file admin is treated as OWN, so they
+    # never have to supply a reason for their own content.
+    own = ResourceOwnership(org_id=ORG, created_by_user_id=ME)
+    assert authorize_basis(ME, FILE_ADMIN_SET, Action.READ, own) == AccessBasis.OWN
+
+
+def test_audit_view_uses_dedicated_auditlog_permissions():
+    own = ResourceOwnership(org_id=ORG, created_by_user_id=ME)
+    others = ResourceOwnership(org_id=ORG, created_by_user_id=OTHER)
+    # Member can view the audit log for their own content (auditlog.view.own)...
+    assert can(ME, MEMBER_SET, Action.AUDIT_VIEW, own)
+    # ...but not for others' (no auditlog.view.any).
+    assert not can(ME, MEMBER_SET, Action.AUDIT_VIEW, others)
+    # File admin can view any audit log via auditlog.view.any.
+    assert can(ME, FILE_ADMIN_SET, Action.AUDIT_VIEW, others)
+    assert authorize_basis(ME, FILE_ADMIN_SET, Action.AUDIT_VIEW, others) == AccessBasis.ANY
+
+
+def test_audit_view_requires_the_auditlog_permission_not_file_read():
+    # Holding file read permissions but not the audit-log permission must not
+    # grant audit-log access.
+    file_only = frozenset({Permission.FILE_READ_OWN, Permission.FILE_READ_ANY})
+    own = ResourceOwnership(org_id=ORG, created_by_user_id=ME)
+    others = ResourceOwnership(org_id=ORG, created_by_user_id=OTHER)
+    assert not can(ME, file_only, Action.AUDIT_VIEW, own)
+    assert not can(ME, file_only, Action.AUDIT_VIEW, others)

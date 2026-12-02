@@ -5,6 +5,13 @@ export type ClientOptions = {
 }
 
 /**
+ * AccessBasis
+ *
+ * How an actor was authorised for an action.
+ */
+export type AccessBasis = 'own' | 'any'
+
+/**
  * AddOrgMemberRequest
  *
  * Add an existing user to an org by email, optionally with initial roles.
@@ -61,6 +68,62 @@ export type AssignableRolesResponse = {
    * Roles
    */
   roles: Array<RoleName>
+}
+
+/**
+ * AuditEventType
+ */
+export type AuditEventType = 'view' | 'export'
+
+/**
+ * AuditLogEntry
+ *
+ * A single audit log record.
+ */
+export type AuditLogEntry = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Created Datetime
+   */
+  created_datetime: string
+  /**
+   * Org Id
+   */
+  org_id?: string | null
+  /**
+   * Actor User Id
+   */
+  actor_user_id?: string | null
+  /**
+   * Actor Email
+   */
+  actor_email: string
+  event_type: AuditEventType
+  resource_type?: ResourceType | null
+  /**
+   * Resource Id
+   */
+  resource_id?: string | null
+  /**
+   * Subject User Id
+   */
+  subject_user_id?: string | null
+  access_basis: AccessBasis
+  /**
+   * Metadata
+   */
+  metadata?: {
+    [key: string]: unknown
+  }
+  /**
+   * Reason
+   *
+   * Justification, present only for privileged (any) access.
+   */
+  readonly reason: string | null
 }
 
 /**
@@ -569,6 +632,32 @@ export type OrgUpdateRequest = {
 }
 
 /**
+ * PaginatedAuditLogResponse
+ */
+export type PaginatedAuditLogResponse = {
+  /**
+   * Items
+   */
+  items: Array<AuditLogEntry>
+  /**
+   * Total Count
+   */
+  total_count: number
+  /**
+   * Page
+   */
+  page: number
+  /**
+   * Page Size
+   */
+  page_size: number
+  /**
+   * Total Pages
+   */
+  total_pages: number
+}
+
+/**
  * PaginatedTranscriptionSearchResponse
  */
 export type PaginatedTranscriptionSearchResponse = {
@@ -660,6 +749,8 @@ export type Permission =
   | 'file.delete.own'
   | 'file.export.own'
   | 'file.read.any'
+  | 'auditlog.view.own'
+  | 'auditlog.view.any'
   | 'membership.manage'
   | 'org.create'
   | 'org.read'
@@ -717,6 +808,15 @@ export type RecordingCreateResponse = {
    */
   upload_url: string
 }
+
+/**
+ * ResourceType
+ */
+export type ResourceType =
+  | 'transcription'
+  | 'recording'
+  | 'minute'
+  | 'minute_version'
 
 /**
  * RoleName
@@ -1417,6 +1517,77 @@ export type ValidationError = {
   }
 }
 
+/**
+ * AuditLogEntry
+ *
+ * A single audit log record.
+ */
+export type AuditLogEntryWritable = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Created Datetime
+   */
+  created_datetime: string
+  /**
+   * Org Id
+   */
+  org_id?: string | null
+  /**
+   * Actor User Id
+   */
+  actor_user_id?: string | null
+  /**
+   * Actor Email
+   */
+  actor_email: string
+  event_type: AuditEventType
+  resource_type?: ResourceType | null
+  /**
+   * Resource Id
+   */
+  resource_id?: string | null
+  /**
+   * Subject User Id
+   */
+  subject_user_id?: string | null
+  access_basis: AccessBasis
+  /**
+   * Metadata
+   */
+  metadata?: {
+    [key: string]: unknown
+  }
+}
+
+/**
+ * PaginatedAuditLogResponse
+ */
+export type PaginatedAuditLogResponseWritable = {
+  /**
+   * Items
+   */
+  items: Array<AuditLogEntryWritable>
+  /**
+   * Total Count
+   */
+  total_count: number
+  /**
+   * Page
+   */
+  page: number
+  /**
+   * Page Size
+   */
+  page_size: number
+  /**
+   * Total Pages
+   */
+  total_pages: number
+}
+
 export type HealthcheckHealthcheckGetData = {
   body?: never
   path?: never
@@ -1651,39 +1822,6 @@ export type SearchTranscriptionsTranscriptionsSearchGetResponses = {
 export type SearchTranscriptionsTranscriptionsSearchGetResponse =
   SearchTranscriptionsTranscriptionsSearchGetResponses[keyof SearchTranscriptionsTranscriptionsSearchGetResponses]
 
-export type CreateRecordingRecordingsPostData = {
-  body: RecordingCreateRequest
-  headers?: {
-    /**
-     * X-Amzn-Oidc-Data
-     */
-    'x-amzn-oidc-data'?: string | null
-  }
-  path?: never
-  query?: never
-  url: '/recordings'
-}
-
-export type CreateRecordingRecordingsPostErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError
-}
-
-export type CreateRecordingRecordingsPostError =
-  CreateRecordingRecordingsPostErrors[keyof CreateRecordingRecordingsPostErrors]
-
-export type CreateRecordingRecordingsPostResponses = {
-  /**
-   * Successful Response
-   */
-  200: RecordingCreateResponse
-}
-
-export type CreateRecordingRecordingsPostResponse =
-  CreateRecordingRecordingsPostResponses[keyof CreateRecordingRecordingsPostResponses]
-
 export type RetryTranscriptionTranscriptionsTranscriptionIdRetryPostData = {
   body: TranscriptionRetryRequest
   headers?: {
@@ -1836,6 +1974,39 @@ export type SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses = {
 
 export type SaveTranscriptionTranscriptionsTranscriptionIdPatchResponse =
   SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses[keyof SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses]
+
+export type CreateRecordingRecordingsPostData = {
+  body: RecordingCreateRequest
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path?: never
+  query?: never
+  url: '/recordings'
+}
+
+export type CreateRecordingRecordingsPostErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CreateRecordingRecordingsPostError =
+  CreateRecordingRecordingsPostErrors[keyof CreateRecordingRecordingsPostErrors]
+
+export type CreateRecordingRecordingsPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: RecordingCreateResponse
+}
+
+export type CreateRecordingRecordingsPostResponse =
+  CreateRecordingRecordingsPostResponses[keyof CreateRecordingRecordingsPostResponses]
 
 export type GetRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetData =
   {
@@ -3112,3 +3283,108 @@ export type RemoveOrgMemberOrganisationsOrgIdMembersUserIdDeleteResponses = {
 
 export type RemoveOrgMemberOrganisationsOrgIdMembersUserIdDeleteResponse =
   RemoveOrgMemberOrganisationsOrgIdMembersUserIdDeleteResponses[keyof RemoveOrgMemberOrganisationsOrgIdMembersUserIdDeleteResponses]
+
+export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetData = {
+  body?: never
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path: {
+    /**
+     * Org Id
+     */
+    org_id: string
+  }
+  query?: {
+    /**
+     * Page
+     *
+     * Page number (starts from 1)
+     */
+    page?: number
+    /**
+     * Page Size
+     *
+     * Number of items per page
+     */
+    page_size?: number
+  }
+  url: '/organisations/{org_id}/audit-log'
+}
+
+export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetError =
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors[keyof ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors]
+
+export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: PaginatedAuditLogResponse
+}
+
+export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponse =
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses[keyof ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses]
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData =
+  {
+    body?: never
+    headers?: {
+      /**
+       * X-Amzn-Oidc-Data
+       */
+      'x-amzn-oidc-data'?: string | null
+    }
+    path: {
+      /**
+       * Transcription Id
+       */
+      transcription_id: string
+    }
+    query?: {
+      /**
+       * Page
+       *
+       * Page number (starts from 1)
+       */
+      page?: number
+      /**
+       * Page Size
+       *
+       * Number of items per page
+       */
+      page_size?: number
+    }
+    url: '/transcriptions/{transcription_id}/audit-log'
+  }
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors =
+  {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError
+  }
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetError =
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors[keyof ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors]
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: PaginatedAuditLogResponse
+  }
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse =
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses[keyof ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses]

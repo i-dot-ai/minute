@@ -113,14 +113,14 @@ def started_workflows(monkeypatch):
         return False
 
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.storage_service.check_object_exists",
+        "backend.api.routes.transcriptions.router.storage_service.check_object_exists",
         _object_exists,
     )
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.temporal.start_transcription_workflow",
+        "backend.api.routes.transcriptions.router.temporal.start_transcription_workflow",
         _start,
     )
-    monkeypatch.setattr("backend.api.routes.transcriptions.temporal.transcription_workflow_running", _running)
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.temporal.transcription_workflow_running", _running)
     return started
 
 
@@ -135,7 +135,7 @@ async def test_retry_does_not_reset_data_until_previous_workflow_is_closed(
             raise ConnectionError(msg)
         return running
 
-    monkeypatch.setattr("backend.api.routes.transcriptions.temporal.transcription_workflow_running", _running)
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.temporal.transcription_workflow_running", _running)
     transcription_id = failed_transcription["transcription_id"]
     async with get_test_client() as ac:
         response = await ac.post(f"/transcriptions/{transcription_id}/retry", json={"template_name": "New template"})
@@ -189,8 +189,8 @@ async def test_retry_concurrent_requests_publish_once(
                 await session.commit()
         first_started.set()
 
-    monkeypatch.setattr("backend.api.routes.transcriptions.storage_service.check_object_exists", _object_exists)
-    monkeypatch.setattr("backend.api.routes.transcriptions.temporal.start_transcription_workflow", _start)
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.storage_service.check_object_exists", _object_exists)
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.temporal.start_transcription_workflow", _start)
 
     async with get_test_client() as ac:
         responses = await asyncio.wait_for(
@@ -221,14 +221,25 @@ async def test_retry_concurrent_requests_publish_once(
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_retry_resets_existing_transcription(failed_transcription, started_workflows):
+@pytest.mark.parametrize("language", [None, "cy"])
+async def test_retry_resets_existing_transcription(failed_transcription, started_workflows, monkeypatch, language):
     transcription_id = failed_transcription["transcription_id"]
     minute_id = failed_transcription["minute_id"]
+
+    async def start(tid, mid, **metadata):
+        assert metadata["language"] == (language or "en")
+        started_workflows.append((tid, mid))
+
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.temporal.start_transcription_workflow", start)
 
     async with get_test_client() as ac:
         response = await ac.post(
             f"/transcriptions/{transcription_id}/retry",
-            json={"template_name": "New template", "agenda": "New agenda"},
+            json={
+                "template_name": "New template",
+                "agenda": "New agenda",
+                **({"language": language} if language is not None else {}),
+            },
         )
 
     assert response.status_code == 201
@@ -294,7 +305,7 @@ async def test_retry_publish_failure_marks_failed(failed_transcription, monkeypa
         raise RuntimeError(msg)
 
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.temporal.start_transcription_workflow",
+        "backend.api.routes.transcriptions.router.temporal.start_transcription_workflow",
         _boom,
     )
 

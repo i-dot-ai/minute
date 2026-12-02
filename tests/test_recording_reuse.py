@@ -70,24 +70,35 @@ def _patch_storage(monkeypatch):
         return True
 
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.storage_service.check_object_exists",
+        "backend.api.routes.transcriptions.router.storage_service.check_object_exists",
         _object_exists,
     )
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_recording_reuse_boundary(recordings, monkeypatch):
+@pytest.mark.parametrize("endpoint", ["/transcriptions", f"/transcriptions/{uuid.uuid4()}/retry"])
+async def test_transcription_rejects_unsupported_language(endpoint):
+    async with get_test_client() as client:
+        response = await client.post(
+            endpoint, json={"recording_id": str(uuid.uuid4()), "template_name": "General", "language": "fr"}
+        )
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio(loop_scope="session")
+@pytest.mark.parametrize("language", [None, "cy"])
+async def test_recording_reuse_boundary(recordings, monkeypatch, language):
     """vuln-0001: a recording already linked to a transcription must not be re-linked, orphan the
     original transcription, or queue more work; a fresh recording still creates and queues one."""
     started: list = []
 
-    async def _start(transcription_id, minute_id, *, user_id, minute_version_id):
+    async def _start(transcription_id, minute_id, *, user_id, minute_version_id, language):
         assert user_id == recordings["fresh"].user_id
         assert isinstance(minute_version_id, uuid.UUID)
-        started.append((transcription_id, minute_id))
+        started.append((transcription_id, minute_id, language))
 
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.temporal.start_transcription_workflow",
+        "backend.api.routes.transcriptions.router.temporal.start_transcription_workflow",
         _start,
     )
     linked, fresh = recordings["linked"], recordings["fresh"]
@@ -106,10 +117,16 @@ async def test_recording_reuse_boundary(recordings, monkeypatch):
 
         accepted = await ac.post(
             "/transcriptions",
-            json={"recording_id": str(fresh.id), "template_name": "General", "title": "New job"},
+            json={
+                "recording_id": str(fresh.id),
+                "template_name": "General",
+                "title": "New job",
+                **({"language": language} if language is not None else {}),
+            },
         )
     assert accepted.status_code == 201
     assert len(started) == 1
+    assert started[0][2] == (language or "en")
     async with AsyncSession(async_engine) as session:
         recording = await session.get(Recording, fresh.id)
         assert recording.transcription_id is not None
@@ -138,11 +155,11 @@ async def test_concurrent_reuse_creates_and_queues_only_one_transcription(record
         started.append((transcription_id, minute_id))
 
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.storage_service.check_object_exists",
+        "backend.api.routes.transcriptions.router.storage_service.check_object_exists",
         _object_exists,
     )
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.temporal.start_transcription_workflow",
+        "backend.api.routes.transcriptions.router.temporal.start_transcription_workflow",
         _start,
     )
 
@@ -185,7 +202,7 @@ async def test_publish_failure_marks_transcription_failed(recordings, monkeypatc
         raise RuntimeError(msg)
 
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.temporal.start_transcription_workflow",
+        "backend.api.routes.transcriptions.router.temporal.start_transcription_workflow",
         _boom,
     )
 

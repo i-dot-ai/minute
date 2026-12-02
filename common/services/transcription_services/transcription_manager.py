@@ -16,6 +16,7 @@ from common.services.storage_services import get_storage_service
 from common.services.transcription_services.adapter import AdapterType, TranscriptionAdapter
 from common.services.transcription_services.aws import AWSTranscribeAdapter
 from common.services.transcription_services.azure import AzureSpeechAdapter
+from common.services.transcription_services.sibrwdx import SibrwdxAdapter
 from common.settings import get_settings, get_structured_logger
 from common.types import TranscriptionJobMessageData
 
@@ -25,7 +26,7 @@ slogger = get_structured_logger()
 settings = get_settings()
 SUPPORTED_FORMATS = {".mp3"}
 # add any new adapters here
-_adapters = {adapter.name: adapter for adapter in [AzureSpeechAdapter, AWSTranscribeAdapter]}
+_adapters = {adapter.name: adapter for adapter in [AzureSpeechAdapter, AWSTranscribeAdapter, SibrwdxAdapter]}
 storage_service = get_storage_service(get_settings().STORAGE_SERVICE_NAME)
 
 
@@ -64,7 +65,10 @@ class TranscriptionServiceManager:
     def get_available_services(self) -> dict[str, TranscriptionAdapter]:
         """Get list of available (properly configured) services."""
         adapters = {}
-        for adapter_name in settings.TRANSCRIPTION_SERVICES:
+        adapter_names = list(settings.TRANSCRIPTION_SERVICES)
+        if SibrwdxAdapter.is_available():
+            adapter_names.append(SibrwdxAdapter.name)
+        for adapter_name in adapter_names:
             adapter = _adapters.get(adapter_name)
             if not adapter:
                 logger.warning("Adapter not found %s", adapter_name)
@@ -83,8 +87,11 @@ class TranscriptionServiceManager:
 
         return adapters
 
-    def select_adaptor(self, duration_seconds: int) -> TranscriptionAdapter:
+    def select_adaptor(self, duration_seconds: int, language: str = "en") -> TranscriptionAdapter:
         for adaptor in self._available_adapters.values():
+            adapter_language = "cy" if adaptor.name == SibrwdxAdapter.name else "en"
+            if adapter_language != language:
+                continue
             if adaptor.max_audio_length >= duration_seconds:
                 return adaptor
         msg = f"No transcription services are available. Available services: {self._available_adapters}"
@@ -98,13 +105,13 @@ class TranscriptionServiceManager:
             msg = f"Transcription service {adapter_name} is not available"
             raise TranscriptionFailedError(msg)
         transcription_job = await adapter.check(async_transcription_message_data)
-        if transcription_job.transcript:
+        if transcription_job.transcript and adapter is not SibrwdxAdapter:
             for entry in transcription_job.transcript:
                 entry["text"] = convert_american_to_british_spelling(entry["text"])
         return transcription_job
 
     async def perform_transcription_steps(
-        self, transcription: Transcription, timeout_seconds: float | None = None, attempt: int = 1
+        self, transcription: Transcription, timeout_seconds: float | None = None, attempt: int = 1, language: str = "en"
     ) -> TranscriptionJobMessageData:
         """One provider attempt, with the caller's timeout budget and Temporal attempt number."""
         recording = transcription.recordings[0]
@@ -121,18 +128,20 @@ class TranscriptionServiceManager:
                 transaction.set_data("file_size", file_path.stat().st_size)
                 transaction.set_data("file_type", file_path.suffix.lower())
 
-            adapter = self.select_adaptor(int(duration_seconds))
+            adapter = self.select_adaptor(int(duration_seconds), language)
             match adapter.adapter_type:
                 case AdapterType.SYNCHRONOUS:
-                    azure_options = {}
+                    provider_options = {}
                     if adapter is AzureSpeechAdapter:
                         email = transcription.user.email if transcription.user else ""
-                        azure_options["allow_fallbacks"] = not email.lower().endswith("@dwp.gov.uk")
+                        provider_options["allow_fallbacks"] = not email.lower().endswith("@dwp.gov.uk")
+                    elif adapter is SibrwdxAdapter:
+                        provider_options["transcription_id"] = str(transcription.id)
                     transcription_job = await adapter.start(
                         audio_file_path_or_recording=file_path,
                         timeout_seconds=timeout_seconds,
                         attempt=attempt,
-                        **azure_options,
+                        **provider_options,
                     )
                     transcript = transcription_job.transcript or []
                     has_text = any(character.isalnum() for entry in transcript for character in entry["text"])
@@ -174,6 +183,7 @@ class TranscriptionServiceManager:
                 id=new_recording_id,
                 s3_file_key=new_s3_key,
                 user_id=recording.user_id,
+                org_id=recording.org_id,
                 transcription_id=recording.transcription_id,
             )
             session.add(new_recording)

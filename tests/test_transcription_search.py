@@ -12,14 +12,20 @@ import numpy as np
 import pytest
 from fastapi import Response
 
-from backend.api.routes.transcriptions import search_transcriptions
+from backend.api.routes.transcriptions.router import search_transcriptions
 from backend.utils import semantic_search
 from backend.utils.transcription_search import matching_sources, search_patterns, search_previews, summary_plain_text
+from common.authz import ActorPermissions, Permission
 from common.database.postgres_models import JobStatus, Minute, MinuteVersion, Transcription, User
 from common.sentry import _redact_search_query
 from common.services.exceptions import MissingAuthTokenError
 from common.types import TranscriptionSearchSource
 from tests.utils import get_test_client
+
+
+def _personal_actor(user: User) -> ActorPermissions:
+    """A plain user with only personal (own-scoped) read"""
+    return ActorPermissions(user_id=user.id, personal=frozenset({Permission.FILE_READ_OWN}), by_org={})
 
 
 def test_search_queries_are_redacted_from_backend_telemetry():
@@ -139,13 +145,17 @@ def test_keyword_previews_are_bounded():
 async def test_search_ranks_sources_before_date_and_paginates(
     monkeypatch, page_size, sources, search, expected_indices, deleted_index
 ):
-    monkeypatch.setattr("backend.api.routes.transcriptions.SEARCH_BATCH_SIZE", 2)
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.SEARCH_BATCH_SIZE", 2)
     monkeypatch.setattr(
-        "backend.api.routes.transcriptions.embed_query",
+        "backend.api.routes.transcriptions.router.embed_query",
         Mock(side_effect=AssertionError("Literal matches must not expand")),
     )
     previews = Mock(wraps=search_previews)
-    monkeypatch.setattr("backend.api.routes.transcriptions.search_previews", previews)
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.search_previews", previews)
+    monkeypatch.setattr(
+        "backend.api.routes.transcriptions.router.query_actor_permissions",
+        AsyncMock(side_effect=lambda _session, user: _personal_actor(user)),
+    )
     now = datetime.now(UTC)
     rows = []
     # Even newer AI keyword matches must rank below every direct match.
@@ -193,7 +203,13 @@ async def test_search_ranks_sources_before_date_and_paginates(
         session = SimpleNamespace(exec=AsyncMock(side_effect=[SimpleNamespace(all=lambda b=b: b) for b in results]))
         user = User(data_retention_days=None)
         response = await search_transcriptions(
-            session, user, Response(), search=search, page=page, page_size=page_size, sources=sources
+            session,
+            user,
+            Response(),
+            search=search,
+            page=page,
+            page_size=page_size,
+            sources=sources,
         )
         assert response.total_count == len(expected)
         assert response.total_pages == total_pages
@@ -203,7 +219,7 @@ async def test_search_ranks_sources_before_date_and_paginates(
         if expected_page:
             parameters = session.exec.call_args.args[0].compile().params
             assert parameters["id_1"] == expected_page
-            assert parameters["user_id_1"] == user.id
+            assert user.id in parameters.values()
         for item in response.items:
             if item.id == rows[9].id:
                 assert [match.source for match in item.matches] == [
@@ -299,16 +315,20 @@ async def test_theme_model_failure_does_not_log_private_content(monkeypatch, cap
         stream=AsyncMock(return_value=keywords()),
     )
     embed = Mock(side_effect=FileNotFoundError("private-model-error"))
-    monkeypatch.setattr("backend.api.routes.transcriptions.embed_query", embed)
+    monkeypatch.setattr("backend.api.routes.transcriptions.router.embed_query", embed)
+    monkeypatch.setattr(
+        "backend.api.routes.transcriptions.router.query_actor_permissions",
+        AsyncMock(side_effect=lambda _session, user: _personal_actor(user)),
+    )
     headers = Response()
     user = User(data_retention_days=None)
     response = await search_transcriptions(session, user, headers, search="private-query")
     embed.assert_called_once_with("private-query")
     assert not response.expanded_search
     assert headers.headers["Cache-Control"] == "private, no-store"
-    assert session.exec.call_args.args[0].compile().params["user_id_1"] == user.id
+    assert user.id in session.exec.call_args.args[0].compile().params.values()
     parameters = session.stream.call_args.args[0].compile().params
-    assert parameters["user_id_1"] == user.id
+    assert user.id in parameters.values()
     assert parameters["status_1"] == JobStatus.COMPLETED
     captured = capsys.readouterr()
     output = captured.out + captured.err

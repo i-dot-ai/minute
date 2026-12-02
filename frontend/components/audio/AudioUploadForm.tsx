@@ -27,6 +27,7 @@ export const AudioUploadForm = () => {
     setUploadTemplate,
     setUploadAgenda,
     setUploadMeetingTime,
+    setUploadLanguage,
   } = useRecordingSession()
   const [fileError, setFileError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -36,6 +37,7 @@ export const AudioUploadForm = () => {
   const form = useForm<TranscriptionForm>({
     defaultValues: {
       file: null,
+      language: 'en',
       template: GENERAL_TEMPLATE,
     },
   })
@@ -96,6 +98,7 @@ export const AudioUploadForm = () => {
     setUploadTemplate(values.template)
     setUploadAgenda(values.agenda)
     setUploadMeetingTime(values.meeting_datetime)
+    setUploadLanguage(values.language)
     setMode('upload-file')
     router.push('/new')
   }

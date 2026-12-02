@@ -1,4 +1,7 @@
 import { mockBackend } from '@/tests/e2e-mocked/utilities/mock-backend'
+import { routeFailedTranscription } from '@/tests/e2e-mocked/utilities/routes/transcription'
+import { meeting1 } from '@/tests/e2e-mocked/mocked-responses/mock-meeting-1'
+import { meeting1Recordings } from '@/tests/e2e-mocked/mocked-responses/mock-meeting-1.recordings'
 import {
   recordAudioFlow,
   statusToSummaryFlow,
@@ -157,6 +160,11 @@ test('language radios are hidden if the Welsh language flag is not enabled', asy
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('Choose language:')).toHaveCount(0)
+  const request = page.waitForRequest(
+    (req) => req.method() === 'POST' && /\/transcriptions$/.test(req.url())
+  )
+  await dialog.getByRole('button', { name: 'Generate summary' }).click()
+  expect((await request).postDataJSON().language).toBe('en')
 })
 
 test('Welsh flag shows language radios if flag enabled', async ({ page }) => {
@@ -188,4 +196,16 @@ test('Welsh flag shows language radios if flag enabled', async ({ page }) => {
   await expect(dialog.getByText('Choose language:')).toBeVisible()
   await expect(dialog.getByRole('radio', { name: 'Cymraeg' })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: 'English' })).not.toBeChecked()
+
+  const request = page.waitForRequest(
+    (req) =>
+      req.method() === 'POST' &&
+      /\/transcriptions(?:\/[^/]+\/retry)?$/.test(req.url())
+  )
+  await dialog
+    .getByRole('button', {
+      name: 'Generate summary',
+    })
+    .click()
+  expect((await request).postDataJSON().language).toBe('cy')
 })

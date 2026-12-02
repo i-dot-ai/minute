@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 
 import sentry_sdk
 
+from common.logger import SEARCH_PATH
 from common.settings import get_settings
 
 settings = get_settings()
@@ -10,7 +11,7 @@ settings = get_settings()
 
 def _redact_search_query(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001
     request = event.get("request", {})
-    if urlsplit(request.get("url", "")).path == "/transcriptions/search":
+    if SEARCH_PATH.match(urlsplit(request.get("url", "")).path):
         request["url"] = request["url"].partition("?")[0]
         request.pop("query_string", None)
     return event

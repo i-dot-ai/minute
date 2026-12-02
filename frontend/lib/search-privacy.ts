@@ -25,10 +25,15 @@ export function redactSearchUrl(value: string): string {
   ].includes(url.pathname)
   const listSearch =
     url.pathname === '/transcriptions' && url.searchParams.has('q')
+  const memberSearch =
+    /^(\/api\/proxy)?\/organisations\/[^/]+\/members$|^\/organisation$/.test(
+      url.pathname
+    ) && url.searchParams.has('search')
   const match = url.hash.startsWith(SEARCH_MATCH_HASH)
-  if (!search && !listSearch && !match) return value
+  if (!search && !listSearch && !memberSearch && !match) return value
   if (search) url.search = ''
   if (listSearch) url.searchParams.delete('q')
+  if (memberSearch) url.searchParams.delete('search')
   if (match) url.hash = ''
   return value.startsWith('/')
     ? `${url.pathname}${url.search}${url.hash}`

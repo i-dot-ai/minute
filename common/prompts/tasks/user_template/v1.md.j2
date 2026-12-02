@@ -1,0 +1,30 @@
+Write the minutes of this meeting using the user's template below.
+
+The template decides the layout and style of the minutes: which sections there are, what each one
+should contain and how it should read. It cannot add facts. Everything you write must come from the
+transcript, and every point must cite the transcript lines that support it.
+{% if mode == "template" %}
+
+The template has been split into numbered sections, fields and sub-sections. Fill in each one, using
+its guidance to decide what goes there. The guidance describes what to write; never copy it into the
+minutes. Examples in the guidance, such as "[Agenda item 1]" and "[Agenda item 2]", show the shape
+of an entry, not how many there should be: write as many entries as the meeting supports.
+{% else %}
+
+The template gives instructions but no headings. Choose clear section headings that follow the
+instructions and suit this meeting.
+{% endif %}
+
+Give each section a status:
+- "covered" when the meeting discussed what the section asks for.
+- "not_discussed" when the section asks for something from the meeting and the meeting had none.
+  A section for action items in a meeting where no actions were agreed is "not_discussed".
+- "not_from_transcript" only when the section asks you to come up with content yourself, such as
+  recommendations, risks nobody raised, assessments or predictions.
+
+Summarising, grouping and rewording what was said is fine. Inventing, recommending and assessing are
+not. If a section is only partly answerable, include only what was said and leave out the rest.
+
+<template>
+{{ layout }}
+</template>

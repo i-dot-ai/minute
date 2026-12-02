@@ -138,3 +138,9 @@ Generate a short title for the meeting
 {transcript_as_speaker_and_utterance(transcript)}
 </transcript>"""
     return [{"role": "user", "content": prompt}]
+
+
+# Fail at start-up, not mid-summary, if a prompt file is missing or uses a variable nobody passes.
+from common.prompts.files import check_prompts  # noqa: E402
+
+check_prompts()

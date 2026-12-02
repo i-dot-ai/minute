@@ -1,7 +1,5 @@
 'use client'
 
-// import { MemberRolesDialog } from './member-roles-dialog'
-// import { RolePill } from './role-pill'
 import { listOrgMembersOrganisationsOrgIdMembersGetOptions } from '@/lib/client/@tanstack/react-query.gen'
 import type { OrgMember } from '@/lib/client/types.gen'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'

@@ -1,4 +1,9 @@
-"""DB-backed tests for the audit log model, writer and read endpoints.
+"""DB-backed tests for the audit log: view logging, read endpoints and the writer.
+
+Viewing content (a transcription, recording, minute or minute version) records a
+VIEW audit row with the actor's :class:`AccessBasis` (own vs any). Privileged
+(any) access requires a reason, captured in the row's metadata; without one the
+request is rejected with a 403 and nothing is logged.
 
 Requires the docker-compose Postgres (`make run`).
 """
@@ -162,16 +167,47 @@ async def test_owner_view_is_logged(audit_fixture):
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_file_admin_view_of_others_content_is_logged_as_any(audit_fixture):
-    """Privileged access is allowed (no reason required yet) and logged as ANY."""
+async def test_file_admin_view_without_reason_is_rejected_and_not_logged(audit_fixture):
+    """Privileged (any) access requires a reason; without one it's a 403 and nothing is logged."""
     async with get_test_client() as ac:
         resp = await ac.get(f"/transcriptions/{audit_fixture['org_transcription']}")
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["code"] == "access_reason_required"
+
+    assert await _audit_rows(audit_fixture["org_transcription"]) == []
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_file_admin_view_with_reason_is_allowed_and_logged(audit_fixture):
+    async with get_test_client() as ac:
+        resp = await ac.get(
+            f"/transcriptions/{audit_fixture['org_transcription']}",
+            headers={"X-Access-Reason": "Investigating a complaint"},
+        )
+        # A repeat within the window (different reason) must not add a row, and
+        # the first reason is preserved.
+        repeat = await ac.get(
+            f"/transcriptions/{audit_fixture['org_transcription']}",
+            headers={"X-Access-Reason": "A different reason"},
+        )
     assert resp.status_code == 200
+    assert repeat.status_code == 200
 
     rows = await _audit_rows(audit_fixture["org_transcription"])
     assert len(rows) == 1
     assert rows[0].event_metadata["access_basis"] == AccessBasis.ANY
-    assert rows[0].event_metadata.get("reason") is None
+    assert rows[0].event_metadata.get("reason") == "Investigating a complaint"
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_blank_reason_is_treated_as_missing(audit_fixture):
+    async with get_test_client() as ac:
+        resp = await ac.get(
+            f"/transcriptions/{audit_fixture['org_transcription']}",
+            headers={"X-Access-Reason": "   "},
+        )
+    assert resp.status_code == 403
+    assert await _audit_rows(audit_fixture["org_transcription"]) == []
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -254,17 +290,12 @@ async def test_unauthorized_view_is_404_and_not_logged():
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_audit_log_read_returns_entries_for_file_admin(audit_fixture):
-    await _seed_event(
-        actor_id=audit_fixture["caller"],
-        actor_email=get_user_info(None).email.lower(),
-        resource_id=audit_fixture["org_transcription"],
-        access_basis=AccessBasis.ANY,
-        org_id=audit_fixture["org"],
-        resource_owner_user_id=audit_fixture["other"],
-        reason="Routine check",
-    )
-
+    # Generate one privileged view (ANY) to log, via a real GET with a reason.
     async with get_test_client() as ac:
+        await ac.get(
+            f"/transcriptions/{audit_fixture['org_transcription']}",
+            headers={"X-Access-Reason": "Routine check"},
+        )
         resp = await ac.get(f"/transcriptions/{audit_fixture['org_transcription']}/audit-log")
 
     assert resp.status_code == 200

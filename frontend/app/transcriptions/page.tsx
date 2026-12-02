@@ -1,7 +1,7 @@
 'use client'
 
 import { PaginatedTranscriptions } from '@/components/recent-meetings/paginated-transcriptions'
-import { useLowerOfOrgAndPersonalDataRetention } from '@/hooks/useEffectiveRetention'
+import { useLowerOfOrgAndPersonalDataRetention } from '@/hooks/useLowerOfOrgAndPersonalDataRetention'
 import { getUserUsersMeGetOptions } from '@/lib/client/@tanstack/react-query.gen'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'

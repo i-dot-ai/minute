@@ -9,7 +9,7 @@ import {
   updateDisplayNameUsersDisplayNamePatchMutation,
 } from '@/lib/client/@tanstack/react-query.gen'
 import { useGovukModule } from '@/hooks/use-govuk-module'
-import { useLowerOfOrgAndPersonalDataRetention } from '@/hooks/useEffectiveRetention'
+import { useLowerOfOrgAndPersonalDataRetention } from '@/hooks/useLowerOfOrgAndPersonalDataRetention'
 import { RETENTION_DAY_OPTIONS } from '@/lib/retention-options'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
@@ -65,7 +65,7 @@ export default function ProfilePage() {
       await Promise.all([
         patchDisplayName({ body: { display_name: data.displayName.trim() } }),
         // Retention is centrally managed for department-managed accounts.
-        ...(isBusinessAndTrade
+        ...(isBusinessAndTrade || !form.formState.dirtyFields.dataRetention
           ? []
           : [
               patchDataRetention({
@@ -250,7 +250,7 @@ export default function ProfilePage() {
                                 and audio recording will be permanently deleted.
                                 {availableOrgRetentionDays !== null && (
                                   <>
-                                    {` Your organisation has set a maximum data retention period of ${availableOrgRetentionDays} days.`}
+                                    {` Your organisation has set a maximum data retention period of ${availableOrgRetentionDays} day${availableOrgRetentionDays > 1 ? 's' : ''}.`}
                                   </>
                                 )}
                               </div>

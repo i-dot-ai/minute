@@ -10,7 +10,7 @@ from sqlmodel import col, func, or_, select
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource, authorize_resource_audited
+from backend.api.dependencies.authorization import AccessReasonDep, authorize_resource, authorize_resource_audited
 from backend.api.repositories.audit import page_audit_log
 from backend.utils import temporal
 from backend.utils.semantic_search import embed_query, related_keywords
@@ -472,11 +472,12 @@ async def get_transcription(
     transcription_id: uuid.UUID,
     session: SQLSessionDep,
     current_user: UserDep,
+    access_reason: AccessReasonDep = None,
 ) -> TranscriptionGetResponse:
     """Get a specific transcription by ID."""
     transcription_row = await session.get(Transcription, transcription_id)
     transcription = await authorize_resource_audited(
-        session, current_user, transcription_row, Action.READ, event_type=AuditEventType.VIEW
+        session, current_user, transcription_row, Action.READ, event_type=AuditEventType.VIEW, reason=access_reason
     )
     return TranscriptionGetResponse(
         id=transcription.id,

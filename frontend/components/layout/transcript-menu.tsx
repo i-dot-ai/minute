@@ -31,7 +31,8 @@ export function TranscriptMenu() {
   })
 
   if (!transcriptionId) return null
-  const transcriptPage = !pathname.includes('/summary')
+  const auditLogPage = pathname.includes('/audit-log')
+  const transcriptPage = !pathname.includes('/summary') && !auditLogPage
 
   return (
     <div id="transcript-details-menu" className="sm:w-[150px] lg:w-[200px]">
@@ -116,6 +117,18 @@ export function TranscriptMenu() {
               )}
             </ul>
           )}
+        </li>
+        <li
+          id="tour-audit-log"
+          className={`govuk-!-padding-top-1 govuk-!-padding-bottom-1 flex-1 rounded-xs pl-2 lg:pl-4 ${auditLogPage ? 'bg-[#d2e2f1] font-bold' : ''}`}
+        >
+          <Link
+            href={`/transcriptions/${transcriptionId}/audit-log`}
+            className={`govuk-link govuk-link--no-visited-state govuk-link--no-underline text-[1rem] ${auditLogPage ? '!text-(--govuk-text-colour)' : ''}`}
+            aria-current={auditLogPage ? 'page' : undefined}
+          >
+            Audit log
+          </Link>
         </li>
       </ul>
     </div>

@@ -12,7 +12,7 @@ import { json } from './general'
 
 export type OrgPersona = 'admin' | 'member' | 'none'
 
-const ORG_ID = '11111111-2222-4333-8444-555555555555'
+export const ORG_ID = '11111111-2222-4333-8444-555555555555'
 
 // Caller is first so the UI always surfaces a stable row to assert against.
 const MEMBER_EMAILS = [

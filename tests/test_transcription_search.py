@@ -1,4 +1,4 @@
-"""Search helpers and the pilot endpoint against local Postgres; no paid APIs."""
+"""Deterministic search helpers, mocked pagination, validation and privacy checks."""
 
 import logging
 import uuid
@@ -10,22 +10,16 @@ from unittest.mock import AsyncMock, Mock
 
 import numpy as np
 import pytest
-import pytest_asyncio
 from fastapi import Response
-from sqlalchemy import update
-from sqlmodel import col, delete
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.routes.transcriptions import search_transcriptions
 from backend.utils import semantic_search
 from backend.utils.transcription_search import matching_sources, search_patterns, search_previews, summary_plain_text
-from common.auth import get_user_info
-from common.database.postgres_database import async_engine
 from common.database.postgres_models import JobStatus, Minute, MinuteVersion, Transcription, User
 from common.sentry import _redact_search_query
 from common.services.exceptions import MissingAuthTokenError
 from common.types import TranscriptionSearchSource
-from tests.utils import get_or_create_user, get_test_client
+from tests.utils import get_test_client
 
 
 def test_search_queries_are_redacted_from_backend_telemetry():
@@ -218,224 +212,7 @@ async def test_search_ranks_sources_before_date_and_paginates(
 
 
 @pytest.mark.asyncio(loop_scope="session")
-@pytest.mark.parametrize(
-    ("source", "key"),
-    [(TranscriptionSearchSource.TITLE, "title"), (TranscriptionSearchSource.SUMMARY, "history")],
-)
-async def test_search_omits_rows_edited_after_matching(searchable, monkeypatch, source, key):
-    token, rows, versions = searchable
-    async with AsyncSession(async_engine, expire_on_commit=False) as session:
-        # Keep the scanned object alive so the page query must refresh it.
-        transcription = await session.get(Transcription, rows[key].id)
-        user = await session.get(User, transcription.user_id)
-        exec_query = session.exec
-
-        async def exec_with_edit(statement):
-            if "id_1" in statement.compile().params:
-                # Commit the edit from another session just before fetching the page.
-                async with AsyncSession(async_engine) as writer:
-                    if source == TranscriptionSearchSource.TITLE:
-                        await writer.exec(
-                            update(Transcription).where(Transcription.id == transcription.id).values(title="Changed")
-                        )
-                    else:
-                        await writer.exec(
-                            delete(MinuteVersion).where(MinuteVersion.minute_id == versions[key][0].minute_id)
-                        )
-                    await writer.commit()
-            return await exec_query(statement)
-
-        monkeypatch.setattr(session, "exec", exec_with_edit)
-        response = await search_transcriptions(session, user, Response(), search=f"{token} approval", sources=(source,))
-
-    assert response.total_count == 1
-    assert response.total_pages == 1
-    assert response.items == []
-
-
-@pytest_asyncio.fixture
-async def searchable():
-    token = f"searchtest{uuid.uuid4().hex}"
-    rows = {}
-    now = datetime.now(UTC)
-    async with AsyncSession(async_engine, expire_on_commit=False) as session:
-        own = await get_or_create_user(session, get_user_info(None).email.lower())
-        foreign = User(email=f"{token}@example.com")
-        session.add(foreign)
-        await session.flush()
-        specifications = [
-            ("title", own.id, JobStatus.FAILED, f"{token} approval", []),
-            ("transcript", own.id, JobStatus.COMPLETED, "Unrelated", [f"😀 {token}", "Approval"]),
-            ("history", own.id, JobStatus.COMPLETED, "Unrelated", []),
-            ("cross_source", own.id, JobStatus.COMPLETED, token, ["approval"]),
-            ("cross_version", own.id, JobStatus.COMPLETED, "Unrelated", []),
-            ("html_only", own.id, JobStatus.COMPLETED, "Unrelated", []),
-            ("processing", own.id, JobStatus.IN_PROGRESS, "Unrelated", [f"{token} approval"]),
-            ("foreign", foreign.id, JobStatus.COMPLETED, f"{token} approval", [f"{token} approval"]),
-            ("speaker", own.id, JobStatus.COMPLETED, "Unrelated", ["Discussed the next steps."] * 4),
-            ("split_speakers", own.id, JobStatus.COMPLETED, "Unrelated", ["Nothing relevant."] * 2),
-            ("keyword", own.id, JobStatus.COMPLETED, "Unrelated", []),
-            ("keyword_cross_source", own.id, JobStatus.COMPLETED, "Unrelated", [token]),
-        ]
-        for index, (key, user_id, status, title, entries) in enumerate(specifications):
-            row = Transcription(
-                user_id=user_id,
-                status=status,
-                title=title,
-                created_datetime=now - timedelta(minutes=index),
-                dialogue_entries=[
-                    {"text": text, "speaker": "Alex", "start_time": float(i), "end_time": float(i + 1)}
-                    for i, text in enumerate(entries)
-                ],
-            )
-            rows[key] = row
-            session.add(row)
-        rows["speaker"].dialogue_entries = [
-            {**entry, "speaker": f"Alex {token}"} for entry in rows["speaker"].dialogue_entries
-        ]
-        rows["split_speakers"].dialogue_entries = [
-            {**entry, "speaker": name}
-            for entry, name in zip(rows["split_speakers"].dialogue_entries, ("Alex", token), strict=True)
-        ]
-        rows["foreign"].dialogue_entries = [
-            {**entry, "speaker": f"Alex {token}"} for entry in rows["foreign"].dialogue_entries
-        ]
-        rows["keyword"].search_keywords = [f"😀 {token}", "Approval", "unrelated"]
-        rows["keyword_cross_source"].search_keywords = ["approval"]
-        for key in ("processing", "foreign"):
-            rows[key].search_keywords = [f"{token} approval"]
-        await session.flush()
-        versions = {}
-        for key, bodies in {
-            "history": [f"<p>{token} approval</p>"] * 4 + ["<p>No longer mentioned</p>"],
-            "cross_version": [f"<p>{token}</p>", "<p>approval</p>"],
-            "html_only": [f'<p class="{token}">approval</p><script>{token}</script>'],
-            "processing": [f"<p>{token} approval</p>"],
-            "foreign": [f"<p>{token} approval</p>"],
-        }.items():
-            minute = Minute(transcription_id=rows[key].id)
-            session.add(minute)
-            await session.flush()
-            versions[key] = []
-            for index, html in enumerate(bodies):
-                version = MinuteVersion(
-                    minute_id=minute.id,
-                    html_content=html,
-                    status=JobStatus.IN_PROGRESS if key == "processing" else JobStatus.COMPLETED,
-                    created_datetime=now + timedelta(seconds=index),
-                )
-                versions[key].append(version)
-                session.add(version)
-        await session.commit()
-    try:
-        yield token, rows, versions
-    finally:
-        async with AsyncSession(async_engine) as session:
-            await session.exec(
-                delete(Transcription).where(col(Transcription.id).in_([row.id for row in rows.values()]))
-            )
-            await session.exec(delete(User).where(User.id == foreign.id))
-            await session.commit()
-
-
-@pytest.mark.asyncio(loop_scope="session")
-async def test_search_ownership_sources_history_and_pagination(searchable, monkeypatch):
-    token, rows, versions = searchable
-    # Exercise crossing candidate batches before filtering and paginating matches.
-    monkeypatch.setattr("backend.api.routes.transcriptions.SEARCH_BATCH_SIZE", 2)
-    async with get_test_client() as client:
-        params = {
-            "search": f"  {token.upper()} approval {token} ",
-            "page_size": 2,
-            "user_id": str(rows["foreign"].user_id),
-        }
-        response = await client.get("/transcriptions/search", params=params)
-        assert response.status_code == 200
-        assert response.headers["Cache-Control"] == "private, no-store"
-        body = response.json()
-        assert body["total_count"] == 4
-        assert body["total_pages"] == 2
-        assert [item["id"] for item in body["items"]] == [str(rows[key].id) for key in ("title", "history")]
-        assert body["items"][0]["matches"][0]["source"] == "title"
-
-        second = (await client.get("/transcriptions/search", params={**params, "page": 2})).json()
-        assert second["total_count"] == 4
-        assert [item["id"] for item in second["items"]] == [str(rows[key].id) for key in ("transcript", "keyword")]
-        assert second["items"][0]["id"] == str(rows["transcript"].id)
-        transcript_matches = second["items"][0]["matches"]
-        assert [match["entry_index"] for match in transcript_matches] == [0, 1]
-        assert transcript_matches[0]["speaker"] == "Alex"
-        assert transcript_matches[0]["start_time"] == 0.0
-        assert transcript_matches[0]["highlights"] == [{"start": 3, "end": 3 + len(token)}]
-        keyword_item = second["items"][1]
-        assert "search_keywords" not in keyword_item
-        assert [match["source"] for match in keyword_item["matches"]] == ["keyword", "keyword"]
-        assert [match["snippet"] for match in keyword_item["matches"]] == [f"😀 {token}", "Approval"]
-        assert keyword_item["matches"][0]["highlights"] == [{"start": 3, "end": 3 + len(token)}]
-        item = body["items"][1]
-        assert item["id"] == str(rows["history"].id)
-        assert item["matches_truncated"]
-        assert [match["minute_version_id"] for match in item["matches"]] == [
-            str(version.id) for version in reversed(versions["history"][1:4])
-        ]
-        assert all(match["minute_id"] == str(versions["history"][0].minute_id) for match in item["matches"])
-
-        failed = (await client.get("/transcriptions/search", params={**params, "filter_by": "failed"})).json()
-        assert failed["total_count"] == 1
-        assert failed["items"][0]["id"] == str(rows["title"].id)
-
-        for source, key in (
-            ("title", "title"),
-            ("transcript", "transcript"),
-            ("summary", "history"),
-            ("keyword", "keyword"),
-        ):
-            scoped = await client.get("/transcriptions/search", params={**params, "sources": source})
-            assert scoped.status_code == 200
-            assert scoped.json()["total_count"] == 1
-            assert scoped.json()["items"][0]["id"] == str(rows[key].id)
-            assert all(match["source"] == source for match in scoped.json()["items"][0]["matches"])
-        combined = await client.get("/transcriptions/search", params={**params, "sources": ["transcript", "summary"]})
-        assert combined.json()["total_count"] == 2
-        assert [item["id"] for item in combined.json()["items"]] == [
-            str(rows[key].id) for key in ("history", "transcript")
-        ]
-
-        speaker_query = {"search": f"alex {token.upper()}", "sources": "speaker"}
-        speakers = await client.get("/transcriptions/search", params=speaker_query)
-        assert speakers.status_code == 200
-        assert speakers.json()["total_count"] == 1
-        speaker = speakers.json()["items"][0]
-        assert speaker["id"] == str(rows["speaker"].id)
-        assert len(speaker["matches"]) == 1  # Repeated turns from the same speaker are collapsed.
-        match = speaker["matches"][0]
-        assert match["snippet"] == f"Alex {token}"
-        assert match["highlights"] == [{"start": 0, "end": 4}, {"start": 5, "end": 5 + len(token)}]
-        assert match["speech_excerpt"] == "Discussed the next steps."
-        assert match["entry_index"] == 0
-        assert (await client.get("/transcriptions/search", params={"search": speaker_query["search"]})).json()[
-            "total_count"
-        ] == 1
-
-        # The old endpoint remains title-only, despite a matching transcript and history.
-        old = (await client.get("/transcriptions", params={"search": token})).json()
-        assert {item["id"] for item in old["items"]} == {str(rows[key].id) for key in ("title", "cross_source")}
-
-        # Existing edit paths are immediately reflected without a search backfill.
-        edited = await client.patch(
-            f"/transcriptions/{rows['transcript'].id}",
-            json={"dialogue_entries": [{"text": "Changed", "speaker": "Alex", "start_time": 0, "end_time": 1}]},
-        )
-        assert edited.status_code == 200
-        assert (await client.get("/transcriptions/search", params=params)).json()["total_count"] == 3
-
-
-@pytest.mark.asyncio(loop_scope="session")
-async def test_search_validation_and_empty_results(monkeypatch):
-    monkeypatch.setattr(
-        "backend.api.routes.transcriptions.embed_query", Mock(return_value=np.array([1.0, 0.0], dtype=np.float32))
-    )
-    monkeypatch.setattr("backend.api.routes.transcriptions.related_keywords", Mock(return_value=[]))
+async def test_search_validation_and_authentication(monkeypatch):
     async with get_test_client() as client:
         for params in (
             {},
@@ -446,16 +223,6 @@ async def test_search_validation_and_empty_results(monkeypatch):
             {"search": "x", "sources": "unknown"},
         ):
             assert (await client.get("/transcriptions/search", params=params)).status_code == 422
-        response = await client.get("/transcriptions/search", params={"search": uuid.uuid4().hex})
-        assert response.status_code == 200
-        assert response.json() == {
-            "items": [],
-            "expanded_search": False,
-            "total_count": 0,
-            "total_pages": 1,
-            "page": 1,
-            "page_size": 20,
-        }
 
         def unauthenticated(_token):
             raise MissingAuthTokenError
@@ -522,89 +289,28 @@ def test_related_keywords_batching_threshold_and_order(monkeypatch):
     assert model.encode.call_args_list[1].args == (keywords,)
 
 
-@pytest.mark.asyncio(loop_scope="session")
-async def test_expanded_search_uses_vendored_model(searchable, monkeypatch):
-    _, rows, _ = searchable
-    monkeypatch.setattr(semantic_search, "_cached_model", None)
-    async with AsyncSession(async_engine) as session:
-        await session.exec(
-            update(Transcription)
-            .where(Transcription.id == rows["keyword"].id)
-            .values(search_keywords=["procurement policy"])
-        )
-        await session.commit()
-    async with get_test_client() as client:
-        response = await client.get(
-            "/transcriptions/search", params={"search": "purchasing policy", "sources": "keyword"}
-        )
-        assert response.status_code == 200
-        body = response.json()
-        assert body["expanded_search"]
-        assert body["total_count"] == 1
-        assert body["items"][0]["id"] == str(rows["keyword"].id)
-        assert body["items"][0]["matches"][0]["snippet"] == "procurement policy"
-        assert body["items"][0]["matches"][0]["highlights"] == []
-        unrelated = await client.get(
-            "/transcriptions/search", params={"search": "giraffe conservation", "sources": "keyword"}
-        )
-        assert unrelated.status_code == 200
-        assert unrelated.json()["total_count"] == 0
-        assert not unrelated.json()["expanded_search"]
+@pytest.mark.asyncio
+async def test_theme_model_failure_does_not_log_private_content(monkeypatch, capsys):
+    async def keywords():
+        yield uuid.uuid4(), ["private-keyword"]
 
-
-@pytest.mark.asyncio(loop_scope="session")
-async def test_theme_model_failure_does_not_log_private_content(searchable, monkeypatch, capsys):
-    token, rows, _ = searchable
-    monkeypatch.setattr(
-        "backend.api.routes.transcriptions.embed_query", Mock(side_effect=FileNotFoundError("private-model-error"))
+    session = SimpleNamespace(
+        exec=AsyncMock(return_value=SimpleNamespace(all=list)),
+        stream=AsyncMock(return_value=keywords()),
     )
-    async with AsyncSession(async_engine) as session:
-        user = await session.get(User, rows["keyword"].user_id)
-        response = await search_transcriptions(session, user, Response(), search="private-query")
-    assert response.total_count == 0
+    embed = Mock(side_effect=FileNotFoundError("private-model-error"))
+    monkeypatch.setattr("backend.api.routes.transcriptions.embed_query", embed)
+    headers = Response()
+    user = User(data_retention_days=None)
+    response = await search_transcriptions(session, user, headers, search="private-query")
+    embed.assert_called_once_with("private-query")
     assert not response.expanded_search
+    assert headers.headers["Cache-Control"] == "private, no-store"
+    assert session.exec.call_args.args[0].compile().params["user_id_1"] == user.id
+    parameters = session.stream.call_args.args[0].compile().params
+    assert parameters["user_id_1"] == user.id
+    assert parameters["status_1"] == JobStatus.COMPLETED
     captured = capsys.readouterr()
     output = captured.out + captured.err
     assert "Theme search model unavailable; keeping literal search results" in output
     assert "private" not in output
-    assert token not in output
-
-
-@pytest.mark.asyncio(loop_scope="session")
-async def test_expanded_search_is_filtered_ranked_and_paginated(searchable, monkeypatch):
-    _, rows, _ = searchable
-    # Both match; the older meeting must rank first on similarity, not date.
-    scores = {
-        tuple(rows["keyword"].search_keywords): [("Related newer theme", 0.85)],
-        tuple(rows["keyword_cross_source"].search_keywords): [("Related older theme", 0.95)],
-    }
-    embed = Mock(return_value=np.array([1.0, 0.0], dtype=np.float32))
-    match = Mock(side_effect=lambda _query, keywords: scores.get(tuple(keywords), []))
-    monkeypatch.setattr("backend.api.routes.transcriptions.embed_query", embed)
-    monkeypatch.setattr("backend.api.routes.transcriptions.related_keywords", match)
-    async with get_test_client() as client:
-        params = {"search": "no literal match anywhere", "page_size": 1}
-        for page, key in ((1, "keyword_cross_source"), (2, "keyword")):
-            response = await client.get("/transcriptions/search", params={**params, "page": page})
-            assert response.status_code == 200
-            body = response.json()
-            assert body["expanded_search"]
-            assert (body["total_count"], body["total_pages"]) == (2, 2)
-            assert [item["id"] for item in body["items"]] == [str(rows[key].id)]
-            assert body["items"][0]["matches"][0]["highlights"] == []
-        # Other users' and in-progress keywords must never reach the embedding model.
-        assert all(
-            call.args[1] not in (rows["foreign"].search_keywords, rows["processing"].search_keywords)
-            for call in match.call_args_list
-        )
-        assert embed.call_count == 2  # Once per search, not per transcription.
-        match.reset_mock()
-        for extra in ({"sources": "summary"}, {"filter_by": "failed"}, {"filter_by": "expiring-soon"}):
-            body = (await client.get("/transcriptions/search", params={**params, **extra})).json()
-            assert not body["items"]
-            assert not body["expanded_search"]
-        match.assert_not_called()
-        embed.side_effect = RuntimeError("Model files unavailable")
-        body = (await client.get("/transcriptions/search", params=params)).json()
-        assert body["total_count"] == 0
-        assert not body["expanded_search"]

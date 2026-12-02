@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Repeat VIEWs by the same actor collapse into the first log to avoid noise.
-AUDIT_DEDUP_WINDOW = timedelta(minutes=30)
+AUDIT_DEDUP_WINDOW = timedelta(minutes=20)
 
 
 class AuditEventType(StrEnum):

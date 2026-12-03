@@ -4,9 +4,12 @@ import { DocumentTemplateEditor } from '@/app/templates/components/document-temp
 import { FormTemplateEditor } from '@/app/templates/components/form-template-editor'
 import { allExampleTemplates } from '@/app/templates/data/example-templates'
 import { TemplateType } from '@/lib/client'
-import { createUserTemplateUserTemplatesPostMutation } from '@/lib/client/@tanstack/react-query.gen'
+import {
+  createUserTemplateUserTemplatesPostMutation,
+  getUserTemplatesUserTemplatesGetQueryKey,
+} from '@/lib/client/@tanstack/react-query.gen'
 import { TemplateData } from '@/types/templates'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import posthog from 'posthog-js'
@@ -30,6 +33,7 @@ function NewTemplatePageContent() {
   const navigation = useRouter()
   const searchParams = useSearchParams()
   const exampleId = searchParams.get('example')
+  const queryClient = useQueryClient()
   useEffect(() => {
     const example = allExampleTemplates.find((t) => t.id === exampleId)
     if (!example) return
@@ -48,6 +52,9 @@ function NewTemplatePageContent() {
     ...createUserTemplateUserTemplatesPostMutation(),
     onSuccess: () => {
       toast.success('Saved template!')
+      queryClient.invalidateQueries({
+        queryKey: getUserTemplatesUserTemplatesGetQueryKey(),
+      })
       posthog.capture('template_created')
       navigation.push('/templates')
     },

@@ -1,5 +1,16 @@
 import type { Event } from '@sentry/nextjs'
 
+const SEARCH_MATCH_HASH = '#search-match?'
+
+export const transcriptSearchHash = (text: string) =>
+  SEARCH_MATCH_HASH + new URLSearchParams({ text })
+
+export const readTranscriptSearchHash = (hash: string) =>
+  hash.startsWith(SEARCH_MATCH_HASH)
+    ? (new URLSearchParams(hash.slice(SEARCH_MATCH_HASH.length)).get('text') ??
+      '')
+    : ''
+
 export function redactSearchUrl(value: string): string {
   let url: URL
   try {
@@ -14,7 +25,7 @@ export function redactSearchUrl(value: string): string {
   ].includes(url.pathname)
   const listSearch =
     url.pathname === '/transcriptions' && url.searchParams.has('q')
-  const match = url.hash.startsWith('#search-match?')
+  const match = url.hash.startsWith(SEARCH_MATCH_HASH)
   if (!search && !listSearch && !match) return value
   if (search) url.search = ''
   if (listSearch) url.searchParams.delete('q')

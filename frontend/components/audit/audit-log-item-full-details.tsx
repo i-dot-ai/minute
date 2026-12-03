@@ -1,6 +1,11 @@
-import { AuditLogEntry } from '@/lib/client/types.gen'
+import { AccessBasis, AuditLogEntry } from '@/lib/client/types.gen'
 
-import { ACCESS_BASIS_LABELS, resourceLabel } from './shared'
+import { resourceLabel } from './shared'
+
+const ACCESS_BASIS_LABELS: Record<AccessBasis, string> = {
+  own: 'Owner',
+  any: 'Admin',
+}
 
 function fullDateTime(value: string): string {
   const d = new Date(value)

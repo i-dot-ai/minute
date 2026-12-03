@@ -52,7 +52,7 @@ export function AuditLogTable({ items }: { items: AuditLogEntry[] }) {
   }
 
   return (
-    <div className="w-full">
+    <div className="govuk-!-padding-bottom-6 w-full">
       <AuditLogHeader />
       {items.map((entry) => (
         <AuditLogItem key={entry.id} entry={entry} />

@@ -4,6 +4,7 @@ import { CreateTemplateDialog } from '@/app/templates/components/create-template
 import { DeleteTemplatesDialog } from '@/app/templates/components/delete-templates-dialog'
 import { templateRowKey } from '@/app/templates/components/template-row'
 import { TemplatesList } from '@/app/templates/components/templates-list'
+import { Pagination } from '@/components/ui/Pagination'
 import { TemplateRowData } from '@/types/templates'
 import {
   getTemplatesTemplatesGetOptions,
@@ -194,22 +195,6 @@ export const TemplatesTable = () => {
     })
   }
 
-  const getPageNumbers = () => {
-    const pages = []
-    const maxPagesToShow = 5
-    let startPage = Math.max(1, currentPage - Math.floor(maxPagesToShow / 2))
-    const endPage = Math.min(totalPages, startPage + maxPagesToShow - 1)
-
-    if (endPage - startPage + 1 < maxPagesToShow) {
-      startPage = Math.max(1, endPage - maxPagesToShow + 1)
-    }
-
-    for (let i = startPage; i <= endPage; i++) {
-      pages.push(i)
-    }
-    return pages
-  }
-
   const handleFilterChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value as TypeFilter
     router.replace(pathname + buildQueryString({ typeFilter: value }))
@@ -307,9 +292,7 @@ export const TemplatesTable = () => {
           )}
 
           {search.trim() && (
-            <span className="govuk-visually-hidden">
-              {` results for “${search.trim()}”`}
-            </span>
+            <span className="govuk-visually-hidden">{` results for “${search.trim()}”`}</span>
           )}
         </p>
         <div className="hidden sm:block" id="tour-filter">
@@ -364,91 +347,13 @@ export const TemplatesTable = () => {
             highlightedId={highlightedId}
             onDuplicated={setHighlightedId}
           />
-          {totalPages > 1 && (
-            <nav
-              className="govuk-pagination flex justify-center"
-              aria-label="Pagination"
-            >
-              {currentPage > 1 && (
-                <div className="govuk-pagination__prev">
-                  <Link
-                    className="govuk-link govuk-pagination__link"
-                    href={
-                      pathname +
-                      buildQueryString({
-                        page: currentPage - 1,
-                        typeFilter,
-                      })
-                    }
-                    rel="prev"
-                  >
-                    <svg
-                      className="govuk-pagination__icon govuk-pagination__icon--prev"
-                      xmlns="http://www.w3.org/2000/svg"
-                      height="13"
-                      width="15"
-                      aria-hidden="true"
-                      focusable="false"
-                      viewBox="0 0 15 13"
-                    >
-                      <path d="m6.5938-0.0078125-6.7266 6.7266 6.7441 6.4062 1.377-1.449-4.1856-3.9768h12.896v-2h-12.984l4.2931-4.293-1.414-1.414z"></path>
-                    </svg>
-                    <span className="govuk-pagination__link-title">
-                      Previous
-                      <span className="govuk-visually-hidden"> page</span>
-                    </span>
-                  </Link>
-                </div>
-              )}
-              <ul className="govuk-pagination__list">
-                {getPageNumbers().map((page) => (
-                  <li
-                    key={page}
-                    className={`govuk-pagination__item ${page === currentPage ? 'govuk-pagination__item--current' : ''}`}
-                  >
-                    <Link
-                      className="govuk-link govuk-pagination__link"
-                      href={pathname + buildQueryString({ page, typeFilter })}
-                      aria-label={`Page ${page}`}
-                    >
-                      {page}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {currentPage < totalPages && (
-                <div className="govuk-pagination__next">
-                  <Link
-                    className="govuk-link govuk-pagination__link"
-                    href={
-                      pathname +
-                      buildQueryString({
-                        page: currentPage + 1,
-                        typeFilter,
-                      })
-                    }
-                    rel="next"
-                  >
-                    <span className="govuk-pagination__link-title">
-                      Next
-                      <span className="govuk-visually-hidden"> page</span>
-                    </span>
-                    <svg
-                      className="govuk-pagination__icon govuk-pagination__icon--next"
-                      xmlns="http://www.w3.org/2000/svg"
-                      height="13"
-                      width="15"
-                      aria-hidden="true"
-                      focusable="false"
-                      viewBox="0 0 15 13"
-                    >
-                      <path d="m8.107-0.0078125-1.4136 1.414 4.2926 4.293h-12.986v2h12.896l-4.1855 3.9766 1.377 1.4492 6.7441-6.4062-6.7246-6.7266z"></path>
-                    </svg>
-                  </Link>
-                </div>
-              )}
-            </nav>
-          )}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            buildHref={(page) =>
+              pathname + buildQueryString({ page, typeFilter })
+            }
+          />
         </>
       )}
       <DeleteTemplatesDialog

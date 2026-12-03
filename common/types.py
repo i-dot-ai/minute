@@ -88,13 +88,25 @@ class AuditLogEntry(BaseModel):
     created_datetime: datetime
     org_id: uuid.UUID | None = None
     actor_user_id: uuid.UUID | None = None
-    actor_email: str
     event_type: AuditEventType
     resource_type: ResourceType | None = None
     resource_id: uuid.UUID | None = None
-    subject_user_id: uuid.UUID | None = None
-    access_basis: AccessBasis
+    resource_owner_user_id: uuid.UUID | None = None
     metadata: dict = Field(default_factory=dict)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def actor_email(self) -> str | None:
+        """The acting user's email, snapshotted at write time."""
+        value = self.metadata.get("actor_email")
+        return value if isinstance(value, str) else None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def access_basis(self) -> AccessBasis | None:
+        """Whether the actor reached their own content (own) or another's (any)."""
+        value = self.metadata.get("access_basis")
+        return AccessBasis(value) if value in tuple(AccessBasis) else None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

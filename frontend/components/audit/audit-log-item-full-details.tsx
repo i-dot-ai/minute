@@ -15,21 +15,22 @@ function fullDateTime(value: string): string {
   return `${date}, ${time}`
 }
 
-function detailRows(entry: AuditLogEntry) {
-  const date = fullDateTime(entry.created_datetime)
-  const access = `${ACCESS_BASIS_LABELS[entry.access_basis]} (${entry.access_basis})`
-  const content = resourceLabel(entry.resource_type)
+const accessLabel = (value: AccessBasis | null): string | null => {
+  if (!value) return null
+  return `${ACCESS_BASIS_LABELS[value]} (${value})`
+}
 
+function detailRows(entry: AuditLogEntry) {
   return [
-    ['Date:         ', date],
-    ['Event:        ', entry.event_type],
-    ['Access:       ', access],
-    ['Content:      ', content],
-    ['Reference:    ', entry.resource_id ?? '—'],
-    ['User:         ', entry.actor_email],
-    ['User ID:      ', entry.actor_user_id ?? '—'],
-    ['Subject ID:   ', entry.subject_user_id ?? '—'],
-    ['Reason:       ', entry.reason ?? '—'],
+    ['Date:               ', fullDateTime(entry.created_datetime)],
+    ['Event:              ', entry.event_type],
+    ['Access:             ', accessLabel(entry.access_basis) ?? '-'],
+    ['Resource type:      ', resourceLabel(entry.resource_type)],
+    ['Resource ID:        ', entry.resource_id ?? '—'],
+    ['Resource owner ID:  ', entry.resource_owner_user_id ?? '—'],
+    ['Actor:              ', entry.actor_email ?? '—'],
+    ['Actor user ID:      ', entry.actor_user_id ?? '—'],
+    ['Reason:             ', entry.reason ?? '—'],
   ]
 }
 

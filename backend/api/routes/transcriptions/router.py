@@ -10,6 +10,7 @@ from sqlmodel import col, func, or_, select
 
 from backend.api.dependencies import SQLSessionDep, UserDep
 from backend.api.dependencies.authorization import authorize_resource
+from backend.api.repositories.audit import page_audit_log
 from backend.utils import temporal
 from backend.utils.transcription_search import matching_sources, search_patterns, search_previews
 from common.authz import (
@@ -17,6 +18,7 @@ from common.authz import (
     query_actor_permissions,
 )
 from common.database.postgres_models import (
+    AuditLog,
     JobStatus,
     Minute,
     MinuteVersion,
@@ -27,6 +29,7 @@ from common.database.postgres_models import (
 from common.services.storage_services import get_storage_service
 from common.settings import get_settings, get_structured_logger
 from common.types import (
+    PaginatedAuditLogResponse,
     PaginatedTranscriptionSearchResponse,
     PaginatedTranscriptionsResponse,
     TranscriptionCreateRequest,
@@ -475,3 +478,19 @@ async def delete_transcription(transcription_id: uuid.UUID, session: SQLSessionD
     # Delete the transcription
     await session.delete(transcription)
     await session.commit()
+
+
+@transcriptions_router.get("/transcriptions/{transcription_id}/audit-log", response_model=PaginatedAuditLogResponse)
+async def list_transcription_audit_log(
+    transcription_id: uuid.UUID,
+    session: SQLSessionDep,
+    user: UserDep,
+    page: Annotated[int, Query(ge=1, description="Page number (starts from 1)")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, description="Number of items per page")] = 20,
+) -> PaginatedAuditLogResponse:
+    """Paginated audit log for a transcription and its child resources, newest first."""
+    transcription_row = await session.get(Transcription, transcription_id)
+    await authorize_resource(session, user.id, transcription_row, Action.AUDIT_VIEW)
+
+    predicate = AuditLog.event_metadata["transcription_id"].astext == str(transcription_id)
+    return await page_audit_log(session, predicate, page, page_size)

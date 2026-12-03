@@ -37,7 +37,7 @@ const AuditLogItem = ({ entry }: { entry: AuditLogEntry }) => (
         <span>{shortDateTime(entry.created_datetime)}</span>
         <span>{entry.event_type}</span>
         <span>{resourceLabel(entry.resource_type)}</span>
-        <span className="min-w-0 truncate">{entry.actor_email}</span>
+        <span className="min-w-0 truncate">{entry.actor_email ?? '—'}</span>
       </span>
     </summary>
     <div className="govuk-details__text !pl-[25px]">

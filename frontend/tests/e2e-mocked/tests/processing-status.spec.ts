@@ -157,14 +157,13 @@ test('warns about incomplete timings without hiding counts', async ({
   await expect(
     page.locator('.analytics-card').filter({ hasText: 'Transcriptions' })
   ).toContainText('20 completed')
-  const completed = await chartTable(page, 'Transcriptions completed per hour')
+  const completed = await chartTable(
+    page,
+    'Transcriptions completed and failed per hour'
+  )
   await expect(
     completed.getByRole('row').filter({ hasText: '01:00' })
-  ).toHaveText(/01:00\s*7/)
-  const failures = await chartTable(page, 'Failed transcriptions per hour')
-  await expect(
-    failures.getByRole('row').filter({ hasText: '01:00' })
-  ).toHaveText(/01:00\s*1/)
+  ).toHaveText(/01:00\s*1\s*7/)
 })
 
 test('charts the last 24 hours with a data table for each', async ({
@@ -173,8 +172,7 @@ test('charts the last 24 hours with a data table for each', async ({
   await openStatus(page)
   for (const name of [
     'Time to transcribe a 1 hour meeting',
-    'Transcriptions completed per hour',
-    'Failed transcriptions per hour',
+    'Transcriptions completed and failed per hour',
   ]) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(page.getByRole('img', { name, exact: true })).toBeVisible()
@@ -192,18 +190,16 @@ test('charts the last 24 hours with a data table for each', async ({
     processing.getByRole('row').filter({ hasText: '00:00' })
   ).toHaveText(/00:00\s*–/)
 
-  const completed = await chartTable(page, 'Transcriptions completed per hour')
+  const completed = await chartTable(
+    page,
+    'Transcriptions completed and failed per hour'
+  )
   await expect(
     completed.getByRole('row').filter({ hasText: '01:00' })
-  ).toHaveText(/01:00\s*7/)
-
-  const failures = await chartTable(page, 'Failed transcriptions per hour')
+  ).toHaveText(/01:00\s*1\s*7/)
   await expect(
-    failures.getByRole('row').filter({ hasText: '01:00' })
-  ).toHaveText(/01:00\s*1/)
-  await expect(
-    failures.getByRole('row').filter({ hasText: '00:00' })
-  ).toHaveText(/00:00\s*0/)
+    completed.getByRole('row').filter({ hasText: '00:00' })
+  ).toHaveText(/00:00\s*0\s*0/)
 })
 
 test('shows N/A processing time and UK hour labels', async ({ page }) => {
@@ -215,8 +211,11 @@ test('shows N/A processing time and UK hour labels', async ({ page }) => {
   await expect(
     page.locator('.analytics-card').filter({ hasText: 'Time to transcribe' })
   ).toContainText('N/A')
-  const completed = await chartTable(page, 'Transcriptions completed per hour')
-  await expect(completed.getByRole('row').nth(1)).toHaveText(/^10:00\s*3$/)
+  const completed = await chartTable(
+    page,
+    'Transcriptions completed and failed per hour'
+  )
+  await expect(completed.getByRole('row').nth(1)).toHaveText(/^10:00\s*0\s*3$/)
 })
 
 test('the status line names the service problems', async ({ page }) => {

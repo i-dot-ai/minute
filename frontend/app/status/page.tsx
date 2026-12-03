@@ -136,32 +136,21 @@ function Status(): React.JSX.Element {
               />
               <div className="govuk-!-padding-bottom-6"></div>
               <Chart
-                title="Transcriptions completed per hour"
-                variant="bar"
+                title="Transcriptions completed and failed per hour"
+                variant="stacked-bar"
                 data={{
                   heading: 'Count',
-                  labels: labels,
-                  datasets: [
-                    {
-                      label: 'Completed',
-                      colour: 'teal-tint-25',
-                      data: data.hours.map((h) => h.completed),
-                    },
-                  ],
-                }}
-              />
-              <div className="govuk-!-padding-bottom-6"></div>
-              <Chart
-                title="Failed transcriptions per hour"
-                variant="bar"
-                data={{
-                  heading: 'Failed transcriptions',
                   labels: labels,
                   datasets: [
                     {
                       label: 'Failed transcriptions',
                       colour: 'magenta',
                       data: data.hours.map((h) => h.failed),
+                    },
+                    {
+                      label: 'Completed',
+                      colour: 'teal-tint-25',
+                      data: data.hours.map((h) => h.completed),
                     },
                   ],
                 }}

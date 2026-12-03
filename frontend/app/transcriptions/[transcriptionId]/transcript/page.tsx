@@ -16,6 +16,14 @@ import { useRenameTranscription } from '@/components/recent-meetings/rename-tran
 import { useSaveMeetingTime } from '@/hooks/use-save-meeting-time'
 import { useSaveTranscription } from '@/hooks/use-save-transcription'
 import {
+  TranscriptMatch,
+  useTranscriptSearch,
+} from '@/hooks/use-transcript-search'
+import {
+  readTranscriptSearchHash,
+  transcriptSearchHash,
+} from '@/lib/search-privacy'
+import {
   getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetOptions,
   getTranscriptionTranscriptionsTranscriptionIdGetOptions,
 } from '@/lib/client/@tanstack/react-query.gen'
@@ -29,11 +37,13 @@ import {
   Save,
   CircleUserRound,
   CircleArrowRight,
+  Search,
+  ArrowUp,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import posthog from 'posthog-js'
-import { use, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Ref, use, useEffect, useMemo, useRef, useState } from 'react'
 import { FormProvider, useFieldArray, useForm } from 'react-hook-form'
 import { NewMinuteDialog } from '@/app/transcriptions/[transcriptionId]/MinuteTab/NewMinuteDialog'
 
@@ -117,6 +127,7 @@ export default function TranscriptPage({
         toMeetingTime(new Date(transcription.meeting_datetime))
       )
     }
+    search('')
     setIsEditing(true)
   }
 
@@ -154,6 +165,28 @@ export default function TranscriptPage({
   const playingRef = useRef<HTMLDivElement | null>(null)
   const [time, setTime] = useState(0)
   const [isAudioPlaying, setIsAudioPlaying] = useState(false)
+  const [playingOffscreen, setPlayingOffscreen] = useState<
+    'above' | 'below' | null
+  >(null)
+  const playingIndex = time
+    ? fields.findLastIndex((entry) => time >= entry.start_time)
+    : -1
+
+  useEffect(() => {
+    const playing = playingRef.current
+    if (!playing) return setPlayingOffscreen(null)
+    const observer = new IntersectionObserver(([entry]) =>
+      setPlayingOffscreen(
+        entry.isIntersecting
+          ? null
+          : entry.boundingClientRect.top < window.innerHeight / 2
+            ? 'above'
+            : 'below'
+      )
+    )
+    observer.observe(playing)
+    return () => observer.disconnect()
+  }, [playingIndex])
 
   const registerAudio = (el: HTMLAudioElement | null) => {
     if (el) {
@@ -200,6 +233,59 @@ export default function TranscriptPage({
   }
 
   const hasRecordings = !!recordings && !!recordings.length
+
+  const [searchTerm, setSearchTerm] = useState('')
+  const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
+  const currentMatchRef = useRef<HTMLElement | null>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const [shortcutLabel, setShortcutLabel] = useState<string | null>(null)
+  const matches = useTranscriptSearch(
+    transcription?.dialogue_entries,
+    searchTerm
+  )
+  const currentMatch = matches[currentMatchIndex]
+
+  useEffect(() => {
+    setSearchTerm(readTranscriptSearchHash(window.location.hash))
+  }, [])
+
+  useEffect(() => {
+    setShortcutLabel(
+      /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
+    )
+
+    const focusSearch = (e: KeyboardEvent) => {
+      const input = searchInputRef.current
+      if (!input || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k')
+        return
+      e.preventDefault()
+      input.select()
+    }
+    window.addEventListener('keydown', focusSearch)
+    return () => window.removeEventListener('keydown', focusSearch)
+  }, [])
+
+  useEffect(() => {
+    currentMatchRef.current?.scrollIntoView({
+      block: 'center',
+      behavior: 'smooth',
+    })
+  }, [currentMatch, fields])
+
+  const search = (term: string) => {
+    setSearchTerm(term)
+    setCurrentMatchIndex(0)
+    window.history.replaceState(
+      null,
+      '',
+      term.trim() ? transcriptSearchHash(term) : window.location.pathname
+    )
+  }
+
+  const goToMatch = (step: 1 | -1) =>
+    setCurrentMatchIndex(
+      (index) => (index + step + matches.length) % matches.length
+    )
 
   const delayedScroll = () =>
     new Promise((resolve) => setTimeout(resolve, 100)).then(scrollToPlaying)
@@ -289,7 +375,7 @@ export default function TranscriptPage({
       <div className="flex h-full flex-col">
         <div className="govuk-!-padding-bottom-4 govuk-!-padding-top-4 shrink-0 border-b border-(--govuk-border-colour) bg-white">
           <div className="govuk-width-container govuk-width-container--with-secondary-nav">
-            <div className="sm:flex sm:items-center sm:justify-between">
+            <div className="flex-wrap sm:flex sm:items-center sm:justify-between">
               {!isEditing ? (
                 <nav
                   className="govuk-breadcrumbs govuk-!-margin-top-2 sm:mb-0"
@@ -322,60 +408,75 @@ export default function TranscriptPage({
                 <audio
                   controls
                   src={recordings[0].url}
-                  className="govuk-!-margin-left-4 govuk-!-margin-right-4 hidden max-h-11 flex-1 xl:block"
+                  className="mb-4 max-h-11 w-full sm:mx-4 sm:mb-0 sm:flex-1"
                   ref={registerAudio}
                   {...audioHandlers}
                 />
               )}
               {!isEditing ? (
-                <div className="govuk-button-group govuk-!-margin-bottom-0 justify-end">
-                  {hasRecordings && (
-                    <div className="hidden xl:block">
-                      <button
-                        type="button"
-                        onClick={scrollToPlaying}
-                        className="govuk-button govuk-button--secondary govuk-!-margin-bottom-0"
-                      >
-                        <ArrowDown className="size-4" /> Scroll to current
-                        section
-                      </button>
-                    </div>
-                  )}
-                  <Link
-                    href={`/transcriptions/${transcriptionId}/summary`}
-                    className="govuk-button sm:!hidden"
+                <>
+                  <div className="govuk-button-group govuk-!-margin-bottom-0 !items-center justify-end">
+                    <Link
+                      href={`/transcriptions/${transcriptionId}/summary`}
+                      className="govuk-button sm:!hidden"
+                    >
+                      <CircleArrowRight className="size-4" /> Go to summary
+                    </Link>
+                    <NewMinuteDialog
+                      transcriptionId={transcriptionId}
+                      icon
+                      buttonClassName="govuk-button govuk-button--secondary sm:!hidden"
+                      onCreated={() =>
+                        router.push(
+                          `/transcriptions/${transcriptionId}/transcript`
+                        )
+                      }
+                    />
+                    <ExportTranscriptDialog
+                      transcriptionString={transcriptionString}
+                      recordings={recordings}
+                    />
+                    <button
+                      type="button"
+                      className="transcript-edit-button govuk-button govuk-!-margin-bottom-0 !hidden sm:!flex"
+                      onClick={startEditing}
+                    >
+                      <Pencil className="size-4" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="transcript-edit-button govuk-button govuk-button--secondary sm:!hidden"
+                      onClick={startEditing}
+                    >
+                      <Pencil className="size-4" /> Edit
+                    </button>
+                  </div>
+                  <form
+                    role="search"
+                    className="govuk-form-group govuk-!-margin-bottom-0 relative mt-4 h-[36px] w-full lg:mt-0 lg:mr-[15px] lg:ml-4 lg:w-74 xl:w-106"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (matches.length) goToMatch(1)
+                    }}
                   >
-                    <CircleArrowRight className="size-4" /> Go to summary
-                  </Link>
-                  <NewMinuteDialog
-                    transcriptionId={transcriptionId}
-                    icon
-                    buttonClassName="govuk-button govuk-button--secondary sm:!hidden"
-                    onCreated={() =>
-                      router.push(
-                        `/transcriptions/${transcriptionId}/transcript`
-                      )
-                    }
-                  />
-                  <ExportTranscriptDialog
-                    transcriptionString={transcriptionString}
-                    recordings={recordings}
-                  />
-                  <button
-                    type="button"
-                    className="transcript-edit-button govuk-button govuk-!-margin-bottom-0 !hidden sm:!flex"
-                    onClick={startEditing}
-                  >
-                    <Pencil className="size-4" /> Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="transcript-edit-button govuk-button govuk-button--secondary sm:!hidden"
-                    onClick={startEditing}
-                  >
-                    <Pencil className="size-4" /> Edit
-                  </button>
-                </div>
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-(--govuk-text-colour)"
+                      aria-hidden="true"
+                    />
+                    <input
+                      ref={searchInputRef}
+                      id="search-transcript"
+                      name="search-transcript"
+                      aria-label="Search transcript"
+                      aria-keyshortcuts="Control+K Meta+K"
+                      type="search"
+                      className="govuk-input govuk-input--subtle h-[36px]! !pl-10"
+                      placeholder={`Search transcript ${shortcutLabel ? `(${shortcutLabel})` : ''}`}
+                      value={searchTerm}
+                      onChange={(e) => search(e.target.value)}
+                    />
+                  </form>
+                </>
               ) : (
                 <div className="govuk-button-group govuk-!-margin-bottom-0 justify-end">
                   <button
@@ -396,24 +497,50 @@ export default function TranscriptPage({
                 </div>
               )}
             </div>
-            {hasRecordings && (
-              <div className="govuk-!-margin-top-4 flex xl:hidden">
-                <audio
-                  controls
-                  src={recordings[0].url}
-                  className="max-h-11 w-full"
-                  ref={registerAudio}
-                  {...audioHandlers}
-                />
-                <div className="govuk-!-margin-top-1 govuk-!-margin-left-3 hidden sm:block">
-                  <button
-                    type="button"
-                    onClick={scrollToPlaying}
-                    className="govuk-button govuk-button--secondary govuk-!-margin-bottom-0 whitespace-nowrap"
-                  >
-                    <ArrowDown className="size-4" /> Scroll to current section
-                  </button>
-                </div>
+            {!isEditing && searchTerm.trim() && (
+              <div className="govuk-!-margin-top-4 flex items-center justify-end">
+                <p
+                  className="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-right-4"
+                  aria-live="polite"
+                >
+                  {matches.length
+                    ? `Search result: ${currentMatchIndex + 1} of ${matches.length}`
+                    : 'No results'}
+                </p>
+                {matches.length > 1 && (
+                  <div className="govuk-button-group govuk-!-margin-0 flex-row! gap-2">
+                    <button
+                      type="button"
+                      className="govuk-button govuk-button--tertiary govuk-!-margin-0"
+                      onClick={() => goToMatch(-1)}
+                    >
+                      <ArrowUp className="size-4" />
+                      <span className="govuk-visually-hidden">
+                        Previous match
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="govuk-button govuk-button--tertiary govuk-!-margin-0"
+                      onClick={() => goToMatch(1)}
+                    >
+                      <ArrowDown className="size-4" />
+                      <span className="govuk-visually-hidden">Next match</span>
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="govuk-link govuk-body govuk-!-margin-left-4 !mb-0 cursor-pointer border-0 bg-transparent p-0"
+                  onClick={() => {
+                    search('')
+                    searchInputRef.current?.focus()
+                  }}
+                >
+                  Clear
+                  <span className="govuk-visually-hidden"> search</span>
+                </button>
               </div>
             )}
           </div>
@@ -456,11 +583,8 @@ export default function TranscriptPage({
             )}
             <form onSubmit={handleSave}>
               <div className="flex flex-col gap-6">
-                {fields.map((entry, index, array) => {
-                  const isPlaying =
-                    time &&
-                    time >= entry.start_time &&
-                    (!array[index + 1] || time < array[index + 1].start_time)
+                {fields.map((entry, index) => {
+                  const isPlaying = index === playingIndex
                   return (
                     <div
                       className={`govuk-!-margin-bottom-4 govuk-!-padding-4 ${isPlaying ? 'bg-[#d2e2f1]' : ''}`}
@@ -526,7 +650,14 @@ export default function TranscriptPage({
                         />
                       ) : (
                         <p className="govuk-body govuk-!-margin-bottom-0">
-                          {entry.text}
+                          <HighlightedText
+                            text={entry.text}
+                            matches={matches.filter(
+                              (match) => match.entryIndex === index
+                            )}
+                            currentMatch={currentMatch}
+                            currentMatchRef={currentMatchRef}
+                          />
                         </p>
                       )}
                     </div>
@@ -536,7 +667,64 @@ export default function TranscriptPage({
             </form>
           </div>
         </div>
+        {isAudioPlaying && playingOffscreen && (
+          <div className="govuk-!-padding-top-3 govuk-!-padding-bottom-3 fixed inset-x-0 bottom-0 z-10 shrink-0 border-t border-(--govuk-border-colour) bg-white sm:static">
+            <div className="govuk-width-container govuk-width-container--with-secondary-nav flex justify-center">
+              <button
+                type="button"
+                onClick={scrollToPlaying}
+                className="govuk-link govuk-link--no-visited-state govuk-body-s govuk-!-margin-0 flex cursor-pointer items-center gap-2 text-(--govuk-link-colour)!"
+              >
+                {playingOffscreen === 'above' ? (
+                  <ArrowUp className="size-4" aria-hidden="true" />
+                ) : (
+                  <ArrowDown className="size-4" aria-hidden="true" />
+                )}
+                Scroll to current section
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </FormProvider>
+  )
+}
+
+function HighlightedText({
+  text,
+  matches,
+  currentMatch,
+  currentMatchRef,
+}: {
+  text: string
+  matches: TranscriptMatch[]
+  currentMatch?: TranscriptMatch
+  currentMatchRef: Ref<HTMLElement>
+}) {
+  let offset = 0
+  return (
+    <>
+      {matches.map((match) => {
+        const before = text.slice(offset, match.start)
+        const isCurrent = match === currentMatch
+        offset = match.end
+        return (
+          <Fragment key={match.start}>
+            {before}
+            <mark
+              ref={isCurrent ? currentMatchRef : null}
+              className={
+                isCurrent
+                  ? 'bg-(--govuk-focus-colour) outline-2 outline-(--govuk-focus-text-colour)'
+                  : 'bg-[#fff2b3]'
+              }
+            >
+              {text.slice(match.start, match.end)}
+            </mark>
+          </Fragment>
+        )
+      })}
+      {text.slice(offset)}
+    </>
   )
 }

@@ -118,6 +118,9 @@ import type {
   ListTranscriptionsTranscriptionsGetData,
   ListTranscriptionsTranscriptionsGetErrors,
   ListTranscriptionsTranscriptionsGetResponses,
+  ListUserAuditLogUsersMeAuditLogGetData,
+  ListUserAuditLogUsersMeAuditLogGetErrors,
+  ListUserAuditLogUsersMeAuditLogGetResponses,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteData,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteErrors,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteResponses,
@@ -370,6 +373,24 @@ export const saveTranscriptionTranscriptionsTranscriptionIdPatch = <
   })
 
 /**
+ * List Transcription Audit Log
+ *
+ * Paginated audit log for a transcription and its child resources, newest first.
+ */
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet =
+  <ThrowOnError extends boolean = false>(
+    options: Options<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
+      ThrowOnError
+    >
+  ) =>
+    (options.client ?? client).get<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
+      ThrowOnError
+    >({ url: '/transcriptions/{transcription_id}/audit-log', ...options })
+
+/**
  * Create Recording
  */
 export const createRecordingRecordingsPost = <
@@ -534,6 +555,22 @@ export const updateDefaultTemplateUsersDefaultTemplatePatch = <
       ...options.headers,
     },
   })
+
+/**
+ * List User Audit Log
+ *
+ * Paginated audit log of everything done to the caller's content, newest first.
+ */
+export const listUserAuditLogUsersMeAuditLogGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListUserAuditLogUsersMeAuditLogGetData, ThrowOnError>
+) =>
+  (options?.client ?? client).get<
+    ListUserAuditLogUsersMeAuditLogGetResponses,
+    ListUserAuditLogUsersMeAuditLogGetErrors,
+    ThrowOnError
+  >({ url: '/users/me/audit-log', ...options })
 
 /**
  * List Minutes For Transcription
@@ -1071,7 +1108,7 @@ export const removeOrgMemberOrganisationsOrgIdMembersUserIdDelete = <
 /**
  * List Org Audit Log
  *
- * Paginated audit log for everything in an org, newest first.
+ * Paginated audit log for an org, newest first.
  */
 export const listOrgAuditLogOrganisationsOrgIdAuditLogGet = <
   ThrowOnError extends boolean = false,
@@ -1086,21 +1123,3 @@ export const listOrgAuditLogOrganisationsOrgIdAuditLogGet = <
     ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
     ThrowOnError
   >({ url: '/organisations/{org_id}/audit-log', ...options })
-
-/**
- * List Transcription Audit Log
- *
- * Paginated audit log for a transcription and its child resources, newest first.
- */
-export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet =
-  <ThrowOnError extends boolean = false>(
-    options: Options<
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
-      ThrowOnError
-    >
-  ) =>
-    (options.client ?? client).get<
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
-      ThrowOnError
-    >({ url: '/transcriptions/{transcription_id}/audit-log', ...options })

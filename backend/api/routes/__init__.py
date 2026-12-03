@@ -1,6 +1,5 @@
 from fastapi import APIRouter
 
-from .audit import audit_router
 from .health import health_router
 from .minutes import minutes_router
 from .organisations import orgs_router
@@ -22,4 +21,3 @@ router.include_router(minutes_router)
 router.include_router(templates_router)
 router.include_router(support_router)
 router.include_router(orgs_router)
-router.include_router(audit_router)

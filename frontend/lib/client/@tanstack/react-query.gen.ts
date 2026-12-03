@@ -49,6 +49,7 @@ import {
   listOrgMembersOrganisationsOrgIdMembersGet,
   listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet,
   listTranscriptionsTranscriptionsGet,
+  listUserAuditLogUsersMeAuditLogGet,
   type Options,
   removeMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDelete,
   removeOrgMemberOrganisationsOrgIdMembersUserIdDelete,
@@ -171,6 +172,9 @@ import type {
   ListTranscriptionsTranscriptionsGetData,
   ListTranscriptionsTranscriptionsGetError,
   ListTranscriptionsTranscriptionsGetResponse,
+  ListUserAuditLogUsersMeAuditLogGetData,
+  ListUserAuditLogUsersMeAuditLogGetError,
+  ListUserAuditLogUsersMeAuditLogGetResponse,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteData,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteError,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteResponse,
@@ -703,6 +707,122 @@ export const saveTranscriptionTranscriptionsTranscriptionIdPatchMutation = (
   return mutationOptions
 }
 
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetQueryKey =
+  (
+    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+  ) =>
+    createQueryKey(
+      'listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet',
+      options
+    )
+
+/**
+ * List Transcription Audit Log
+ *
+ * Paginated audit log for a transcription and its child resources, newest first.
+ */
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetOptions =
+  (
+    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+  ) =>
+    queryOptions<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse,
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetError,
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse,
+      ReturnType<
+        typeof listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetQueryKey
+      >
+    >({
+      queryFn: async ({ queryKey, signal }) => {
+        const { data } =
+          await listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet(
+            {
+              ...options,
+              ...queryKey[0],
+              signal,
+              throwOnError: true,
+            }
+          )
+        return data
+      },
+      queryKey:
+        listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetQueryKey(
+          options
+        ),
+    })
+
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetInfiniteQueryKey =
+  (
+    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+  ): QueryKey<
+    Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+  > =>
+    createQueryKey(
+      'listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet',
+      options,
+      true
+    )
+
+/**
+ * List Transcription Audit Log
+ *
+ * Paginated audit log for a transcription and its child resources, newest first.
+ */
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetInfiniteOptions =
+  (
+    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+  ) =>
+    infiniteQueryOptions<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse,
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetError,
+      InfiniteData<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse>,
+      QueryKey<
+        Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+      >,
+      | number
+      | Pick<
+          QueryKey<
+            Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+          >[0],
+          'body' | 'headers' | 'path' | 'query'
+        >
+    >(
+      // @ts-ignore
+      {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+          // @ts-ignore
+          const page: Pick<
+            QueryKey<
+              Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
+            >[0],
+            'body' | 'headers' | 'path' | 'query'
+          > =
+            typeof pageParam === 'object'
+              ? pageParam
+              : {
+                  query: {
+                    page: pageParam,
+                  },
+                }
+          const params = createInfiniteParams(queryKey, page)
+          const { data } =
+            await listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet(
+              {
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true,
+              }
+            )
+          return data
+        },
+        queryKey:
+          listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetInfiniteQueryKey(
+            options
+          ),
+      }
+    )
+
 /**
  * Create Recording
  */
@@ -959,6 +1079,88 @@ export const updateDefaultTemplateUsersDefaultTemplatePatchMutation = (
   }
   return mutationOptions
 }
+
+export const listUserAuditLogUsersMeAuditLogGetQueryKey = (
+  options?: Options<ListUserAuditLogUsersMeAuditLogGetData>
+) => createQueryKey('listUserAuditLogUsersMeAuditLogGet', options)
+
+/**
+ * List User Audit Log
+ *
+ * Paginated audit log of everything done to the caller's content, newest first.
+ */
+export const listUserAuditLogUsersMeAuditLogGetOptions = (
+  options?: Options<ListUserAuditLogUsersMeAuditLogGetData>
+) =>
+  queryOptions<
+    ListUserAuditLogUsersMeAuditLogGetResponse,
+    ListUserAuditLogUsersMeAuditLogGetError,
+    ListUserAuditLogUsersMeAuditLogGetResponse,
+    ReturnType<typeof listUserAuditLogUsersMeAuditLogGetQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await listUserAuditLogUsersMeAuditLogGet({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      })
+      return data
+    },
+    queryKey: listUserAuditLogUsersMeAuditLogGetQueryKey(options),
+  })
+
+export const listUserAuditLogUsersMeAuditLogGetInfiniteQueryKey = (
+  options?: Options<ListUserAuditLogUsersMeAuditLogGetData>
+): QueryKey<Options<ListUserAuditLogUsersMeAuditLogGetData>> =>
+  createQueryKey('listUserAuditLogUsersMeAuditLogGet', options, true)
+
+/**
+ * List User Audit Log
+ *
+ * Paginated audit log of everything done to the caller's content, newest first.
+ */
+export const listUserAuditLogUsersMeAuditLogGetInfiniteOptions = (
+  options?: Options<ListUserAuditLogUsersMeAuditLogGetData>
+) =>
+  infiniteQueryOptions<
+    ListUserAuditLogUsersMeAuditLogGetResponse,
+    ListUserAuditLogUsersMeAuditLogGetError,
+    InfiniteData<ListUserAuditLogUsersMeAuditLogGetResponse>,
+    QueryKey<Options<ListUserAuditLogUsersMeAuditLogGetData>>,
+    | number
+    | Pick<
+        QueryKey<Options<ListUserAuditLogUsersMeAuditLogGetData>>[0],
+        'body' | 'headers' | 'path' | 'query'
+      >
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<ListUserAuditLogUsersMeAuditLogGetData>>[0],
+          'body' | 'headers' | 'path' | 'query'
+        > =
+          typeof pageParam === 'object'
+            ? pageParam
+            : {
+                query: {
+                  page: pageParam,
+                },
+              }
+        const params = createInfiniteParams(queryKey, page)
+        const { data } = await listUserAuditLogUsersMeAuditLogGet({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        })
+        return data
+      },
+      queryKey: listUserAuditLogUsersMeAuditLogGetInfiniteQueryKey(options),
+    }
+  )
 
 export const listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetQueryKey =
   (
@@ -1886,7 +2088,7 @@ export const listOrgAuditLogOrganisationsOrgIdAuditLogGetQueryKey = (
 /**
  * List Org Audit Log
  *
- * Paginated audit log for everything in an org, newest first.
+ * Paginated audit log for an org, newest first.
  */
 export const listOrgAuditLogOrganisationsOrgIdAuditLogGetOptions = (
   options: Options<ListOrgAuditLogOrganisationsOrgIdAuditLogGetData>
@@ -1917,7 +2119,7 @@ export const listOrgAuditLogOrganisationsOrgIdAuditLogGetInfiniteQueryKey = (
 /**
  * List Org Audit Log
  *
- * Paginated audit log for everything in an org, newest first.
+ * Paginated audit log for an org, newest first.
  */
 export const listOrgAuditLogOrganisationsOrgIdAuditLogGetInfiniteOptions = (
   options: Options<ListOrgAuditLogOrganisationsOrgIdAuditLogGetData>
@@ -1963,119 +2165,3 @@ export const listOrgAuditLogOrganisationsOrgIdAuditLogGetInfiniteOptions = (
         listOrgAuditLogOrganisationsOrgIdAuditLogGetInfiniteQueryKey(options),
     }
   )
-
-export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetQueryKey =
-  (
-    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-  ) =>
-    createQueryKey(
-      'listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet',
-      options
-    )
-
-/**
- * List Transcription Audit Log
- *
- * Paginated audit log for a transcription and its child resources, newest first.
- */
-export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetOptions =
-  (
-    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-  ) =>
-    queryOptions<
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse,
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetError,
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse,
-      ReturnType<
-        typeof listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetQueryKey
-      >
-    >({
-      queryFn: async ({ queryKey, signal }) => {
-        const { data } =
-          await listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet(
-            {
-              ...options,
-              ...queryKey[0],
-              signal,
-              throwOnError: true,
-            }
-          )
-        return data
-      },
-      queryKey:
-        listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetQueryKey(
-          options
-        ),
-    })
-
-export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetInfiniteQueryKey =
-  (
-    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-  ): QueryKey<
-    Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-  > =>
-    createQueryKey(
-      'listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet',
-      options,
-      true
-    )
-
-/**
- * List Transcription Audit Log
- *
- * Paginated audit log for a transcription and its child resources, newest first.
- */
-export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetInfiniteOptions =
-  (
-    options: Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-  ) =>
-    infiniteQueryOptions<
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse,
-      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetError,
-      InfiniteData<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse>,
-      QueryKey<
-        Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-      >,
-      | number
-      | Pick<
-          QueryKey<
-            Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-          >[0],
-          'body' | 'headers' | 'path' | 'query'
-        >
-    >(
-      // @ts-ignore
-      {
-        queryFn: async ({ pageParam, queryKey, signal }) => {
-          // @ts-ignore
-          const page: Pick<
-            QueryKey<
-              Options<ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData>
-            >[0],
-            'body' | 'headers' | 'path' | 'query'
-          > =
-            typeof pageParam === 'object'
-              ? pageParam
-              : {
-                  query: {
-                    page: pageParam,
-                  },
-                }
-          const params = createInfiniteParams(queryKey, page)
-          const { data } =
-            await listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet(
-              {
-                ...options,
-                ...params,
-                signal,
-                throwOnError: true,
-              }
-            )
-          return data
-        },
-        queryKey:
-          listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetInfiniteQueryKey(
-            options
-          ),
-      }
-    )

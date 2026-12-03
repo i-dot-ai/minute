@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 import pytest_asyncio
-from sqlmodel import col, delete, select
+from sqlmodel import col, delete, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from common.audit import AuditEventType, record_audit_event
@@ -42,6 +42,15 @@ async def audit_fixture():
         caller = await get_or_create_user(session, get_user_info(None).email.lower())
         other = await get_or_create_user(session, OTHER_OWNER_EMAIL)
 
+        await session.exec(
+            delete(AuditLog).where(
+                or_(
+                    col(AuditLog.resource_owner_user_id).in_([caller.id, other.id]),
+                    col(AuditLog.actor_user_id).in_([caller.id, other.id]),
+                )
+            )
+        )
+
         org = Organisation(name="Audit Org")
         session.add(org)
         await session.flush()
@@ -75,7 +84,17 @@ async def audit_fixture():
     async with AsyncSession(async_engine) as session:
         tx_ids = [data["org_transcription"], data["own_transcription"]]
         resource_ids = [*tx_ids, data["own_minute"]]
-        await session.exec(delete(AuditLog).where(col(AuditLog.resource_id).in_(resource_ids)))
+
+        user_ids = [data["caller"], data["other"]]
+        await session.exec(
+            delete(AuditLog).where(
+                or_(
+                    col(AuditLog.resource_id).in_(resource_ids),
+                    col(AuditLog.resource_owner_user_id).in_(user_ids),
+                    col(AuditLog.actor_user_id).in_(user_ids),
+                )
+            )
+        )
         await session.exec(delete(Transcription).where(col(Transcription.id).in_(tx_ids)))
         await session.exec(delete(Membership).where(Membership.org_id == data["org"]))
         await session.exec(delete(Organisation).where(Organisation.id == data["org"]))
@@ -89,10 +108,14 @@ async def _seed_event(
     resource_id: uuid.UUID,
     access_basis: AccessBasis,
     org_id: uuid.UUID | None = None,
-    subject_user_id: uuid.UUID | None = None,
+    resource_owner_user_id: uuid.UUID | None = None,
     reason: str | None = None,
+    transcription_id: uuid.UUID | None = None,
 ) -> None:
     """Seed a single VIEW audit row directly through the writer."""
+    metadata: dict = {"transcription_id": str(transcription_id or resource_id)}
+    if reason:
+        metadata["reason"] = reason
     async with AsyncSession(async_engine, expire_on_commit=False) as session:
         actor = await session.get(User, actor_id)
         assert actor is not None
@@ -105,8 +128,8 @@ async def _seed_event(
             org_id=org_id,
             resource_type=ResourceType.TRANSCRIPTION,
             resource_id=resource_id,
-            subject_user_id=subject_user_id,
-            metadata={"reason": reason} if reason else None,
+            resource_owner_user_id=resource_owner_user_id,
+            metadata=metadata,
         )
 
 
@@ -118,7 +141,7 @@ async def test_audit_log_read_returns_entries_for_file_admin(audit_fixture):
         resource_id=audit_fixture["org_transcription"],
         access_basis=AccessBasis.ANY,
         org_id=audit_fixture["org"],
-        subject_user_id=audit_fixture["other"],
+        resource_owner_user_id=audit_fixture["other"],
         reason="Routine check",
     )
 
@@ -134,6 +157,7 @@ async def test_audit_log_read_returns_entries_for_file_admin(audit_fixture):
     assert entry["access_basis"] == AccessBasis.ANY
     assert entry["reason"] == "Routine check"
     assert entry["actor_user_id"] == str(audit_fixture["caller"])
+    assert entry["actor_email"] == get_user_info(None).email.lower()
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -186,7 +210,7 @@ async def test_org_audit_log_lists_all_org_events_for_file_admin(audit_fixture):
         resource_id=audit_fixture["org_transcription"],
         access_basis=AccessBasis.ANY,
         org_id=audit_fixture["org"],
-        subject_user_id=audit_fixture["other"],
+        resource_owner_user_id=audit_fixture["other"],
         reason="Routine check",
     )
 
@@ -221,9 +245,8 @@ async def test_org_audit_log_denied_without_audit_any(audit_fixture):
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_org_audit_log_includes_moved_content_with_stale_org_id(audit_fixture):
-    """Content moved into an org surfaces in the org view even if the row's
-    ``org_id`` predates the move (we never rewrite historical rows)."""
+async def test_org_audit_log_excludes_content_moved_in_after_the_event(audit_fixture):
+    """The org view returns only events tagged with the org at write time."""
     moved_tx_id = uuid.uuid4()
     caller_email = get_user_info(None).email.lower()
     async with AsyncSession(async_engine, expire_on_commit=False) as session:
@@ -241,7 +264,8 @@ async def test_org_audit_log_includes_moved_content_with_stale_org_id(audit_fixt
             org_id=None,
             resource_type=ResourceType.TRANSCRIPTION,
             resource_id=moved_tx_id,
-            subject_user_id=caller.id,
+            resource_owner_user_id=caller.id,
+            metadata={"transcription_id": str(moved_tx_id)},
         )
 
     try:
@@ -249,12 +273,76 @@ async def test_org_audit_log_includes_moved_content_with_stale_org_id(audit_fixt
             resp = await ac.get(f"/organisations/{audit_fixture['org']}/audit-log")
         assert resp.status_code == 200
         resource_ids = {item["resource_id"] for item in resp.json()["items"]}
-        assert str(moved_tx_id) in resource_ids
+        assert str(moved_tx_id) not in resource_ids
     finally:
         async with AsyncSession(async_engine) as session:
             await session.exec(delete(AuditLog).where(AuditLog.resource_id == moved_tx_id))
             await session.exec(delete(Transcription).where(Transcription.id == moved_tx_id))
             await session.commit()
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_transcription_audit_log_survives_child_deletion(audit_fixture):
+    """A child (e.g. minute) event stays visible in the transcription log after
+    the child is deleted, because grouping is on the metadata transcription_id,
+    not a live lookup of the child's id."""
+    caller_email = get_user_info(None).email.lower()
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["own_minute"],
+        access_basis=AccessBasis.OWN,
+        resource_owner_user_id=audit_fixture["caller"],
+        transcription_id=audit_fixture["own_transcription"],
+    )
+
+    # Delete the child minute — its audit row must remain reachable.
+    async with AsyncSession(async_engine) as session:
+        await session.exec(delete(Minute).where(Minute.id == audit_fixture["own_minute"]))
+        await session.commit()
+
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 1
+    assert body["items"][0]["resource_id"] == str(audit_fixture["own_minute"])
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_user_audit_log_returns_events_on_own_content(audit_fixture):
+    """The user log surfaces events on the caller's content by anyone, keyed on
+    resource_owner_user_id."""
+    caller_email = get_user_info(None).email.lower()
+    # An admin (the 'other' user) viewing the caller's content.
+    await _seed_event(
+        actor_id=audit_fixture["other"],
+        actor_email=OTHER_OWNER_EMAIL,
+        resource_id=audit_fixture["own_transcription"],
+        access_basis=AccessBasis.ANY,
+        resource_owner_user_id=audit_fixture["caller"],
+        reason="Support request",
+    )
+    # An event on someone else's content must NOT appear in the caller's log.
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["org_transcription"],
+        access_basis=AccessBasis.ANY,
+        resource_owner_user_id=audit_fixture["other"],
+        reason="Routine check",
+    )
+
+    async with get_test_client() as ac:
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 1
+    entry = body["items"][0]
+    assert entry["resource_owner_user_id"] == str(audit_fixture["caller"])
+    assert entry["actor_user_id"] == str(audit_fixture["other"])
 
 
 class _BoomSession:

@@ -34,9 +34,9 @@ async def record_audit_event(
     org_id: UUID | None = None,
     resource_type: "ResourceType | None" = None,
     resource_id: UUID | None = None,
-    subject_user_id: UUID | None = None,
+    resource_owner_user_id: UUID | None = None,
     metadata: dict[str, Any] | None = None,
-    blocking: bool = False,
+    blocking: bool = True,
 ) -> "AuditLog | None":
     """Write an audit log row.
 
@@ -63,7 +63,6 @@ async def record_audit_event(
                     col(AuditLog.event_type) == event_type,
                     col(AuditLog.resource_type) == resource_type,
                     AuditLog.resource_id == resource_id,
-                    col(AuditLog.access_basis) == access_basis,
                     col(AuditLog.created_datetime) >= now() - AUDIT_DEDUP_WINDOW,
                 )
                 .order_by(col(AuditLog.created_datetime).desc())
@@ -77,12 +76,14 @@ async def record_audit_event(
         org_id=org_id,
         resource_type=resource_type,
         resource_id=resource_id,
-        subject_user_id=subject_user_id,
+        resource_owner_user_id=resource_owner_user_id,
         actor_user_id=actor.id,
-        actor_email=actor.email,
         event_type=event_type,
-        access_basis=access_basis,
-        event_metadata=metadata or {},
+        event_metadata={
+            **(metadata or {}),
+            "actor_email": actor.email,
+            "access_basis": str(access_basis),
+        },
     )
     session.add(entry)
     try:

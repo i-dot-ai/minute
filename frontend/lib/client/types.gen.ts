@@ -97,10 +97,6 @@ export type AuditLogEntry = {
    * Actor User Id
    */
   actor_user_id?: string | null
-  /**
-   * Actor Email
-   */
-  actor_email: string
   event_type: AuditEventType
   resource_type?: ResourceType | null
   /**
@@ -108,16 +104,25 @@ export type AuditLogEntry = {
    */
   resource_id?: string | null
   /**
-   * Subject User Id
+   * Resource Owner User Id
    */
-  subject_user_id?: string | null
-  access_basis: AccessBasis
+  resource_owner_user_id?: string | null
   /**
    * Metadata
    */
   metadata?: {
     [key: string]: unknown
   }
+  /**
+   * Actor Email
+   *
+   * The acting user's email, snapshotted at write time.
+   */
+  readonly actor_email: string | null
+  /**
+   * Whether the actor reached their own content (own) or another's (any).
+   */
+  readonly access_basis: AccessBasis | null
   /**
    * Reason
    *
@@ -1598,10 +1603,6 @@ export type AuditLogEntryWritable = {
    * Actor User Id
    */
   actor_user_id?: string | null
-  /**
-   * Actor Email
-   */
-  actor_email: string
   event_type: AuditEventType
   resource_type?: ResourceType | null
   /**
@@ -1609,10 +1610,9 @@ export type AuditLogEntryWritable = {
    */
   resource_id?: string | null
   /**
-   * Subject User Id
+   * Resource Owner User Id
    */
-  subject_user_id?: string | null
-  access_basis: AccessBasis
+  resource_owner_user_id?: string | null
   /**
    * Metadata
    */
@@ -2034,6 +2034,60 @@ export type SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses = {
 export type SaveTranscriptionTranscriptionsTranscriptionIdPatchResponse =
   SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses[keyof SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses]
 
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData =
+  {
+    body?: never
+    headers?: {
+      /**
+       * X-Amzn-Oidc-Data
+       */
+      'x-amzn-oidc-data'?: string | null
+    }
+    path: {
+      /**
+       * Transcription Id
+       */
+      transcription_id: string
+    }
+    query?: {
+      /**
+       * Page
+       *
+       * Page number (starts from 1)
+       */
+      page?: number
+      /**
+       * Page Size
+       *
+       * Number of items per page
+       */
+      page_size?: number
+    }
+    url: '/transcriptions/{transcription_id}/audit-log'
+  }
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors =
+  {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError
+  }
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetError =
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors[keyof ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors]
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: PaginatedAuditLogResponse
+  }
+
+export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse =
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses[keyof ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses]
+
 export type CreateRecordingRecordingsPostData = {
   body: RecordingCreateRequest
   headers?: {
@@ -2307,6 +2361,52 @@ export type UpdateDefaultTemplateUsersDefaultTemplatePatchResponses = {
 
 export type UpdateDefaultTemplateUsersDefaultTemplatePatchResponse =
   UpdateDefaultTemplateUsersDefaultTemplatePatchResponses[keyof UpdateDefaultTemplateUsersDefaultTemplatePatchResponses]
+
+export type ListUserAuditLogUsersMeAuditLogGetData = {
+  body?: never
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path?: never
+  query?: {
+    /**
+     * Page
+     *
+     * Page number (starts from 1)
+     */
+    page?: number
+    /**
+     * Page Size
+     *
+     * Number of items per page
+     */
+    page_size?: number
+  }
+  url: '/users/me/audit-log'
+}
+
+export type ListUserAuditLogUsersMeAuditLogGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type ListUserAuditLogUsersMeAuditLogGetError =
+  ListUserAuditLogUsersMeAuditLogGetErrors[keyof ListUserAuditLogUsersMeAuditLogGetErrors]
+
+export type ListUserAuditLogUsersMeAuditLogGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: PaginatedAuditLogResponse
+}
+
+export type ListUserAuditLogUsersMeAuditLogGetResponse =
+  ListUserAuditLogUsersMeAuditLogGetResponses[keyof ListUserAuditLogUsersMeAuditLogGetResponses]
 
 export type ListMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetData =
   {
@@ -3416,57 +3516,3 @@ export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses = {
 
 export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponse =
   ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses[keyof ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses]
-
-export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData =
-  {
-    body?: never
-    headers?: {
-      /**
-       * X-Amzn-Oidc-Data
-       */
-      'x-amzn-oidc-data'?: string | null
-    }
-    path: {
-      /**
-       * Transcription Id
-       */
-      transcription_id: string
-    }
-    query?: {
-      /**
-       * Page
-       *
-       * Page number (starts from 1)
-       */
-      page?: number
-      /**
-       * Page Size
-       *
-       * Number of items per page
-       */
-      page_size?: number
-    }
-    url: '/transcriptions/{transcription_id}/audit-log'
-  }
-
-export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors =
-  {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError
-  }
-
-export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetError =
-  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors[keyof ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors]
-
-export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses =
-  {
-    /**
-     * Successful Response
-     */
-    200: PaginatedAuditLogResponse
-  }
-
-export type ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponse =
-  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses[keyof ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses]

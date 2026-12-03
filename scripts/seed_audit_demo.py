@@ -29,7 +29,6 @@ from common.database.postgres_models import (
     Minute,
     MinuteVersion,
     Organisation,
-    Recording,
     Transcription,
     User,
 )
@@ -105,29 +104,16 @@ async def main() -> None:
         for org in existing:
             tx_ids = list((await session.exec(select(Transcription.id).where(Transcription.org_id == org.id))).all())
             if tx_ids:
-                # Audit rows reference content via resource_id (soft ref, no FK),
-                # so they aren't cascade-deleted with the transcription. Clear
-                # them explicitly across the whole content tree (transcriptions
-                # plus their recordings/minutes/minute-versions).
-                minute_ids = list(
-                    (await session.exec(select(Minute.id).where(col(Minute.transcription_id).in_(tx_ids)))).all()
-                )
-                recording_ids = list(
-                    (await session.exec(select(Recording.id).where(col(Recording.transcription_id).in_(tx_ids)))).all()
-                )
-                version_ids = (
-                    list(
-                        (
-                            await session.exec(
-                                select(MinuteVersion.id).where(col(MinuteVersion.minute_id).in_(minute_ids))
-                            )
-                        ).all()
+                # Audit rows are a soft reference (no FK) grouped by the
+                # transcription_id stamped into their metadata, so clear them by
+                # that key. This catches every event for the transcription and
+                # its children - including rows whose content was already
+                # deleted, which an id-based sweep of live child rows would miss.
+                await session.exec(
+                    delete(AuditLog).where(
+                        col(AuditLog.event_metadata["transcription_id"].astext).in_([str(tx_id) for tx_id in tx_ids])
                     )
-                    if minute_ids
-                    else []
                 )
-                resource_ids = [*tx_ids, *recording_ids, *minute_ids, *version_ids]
-                await session.exec(delete(AuditLog).where(col(AuditLog.resource_id).in_(resource_ids)))
                 await session.exec(delete(Transcription).where(Transcription.org_id == org.id))
             await session.exec(delete(Membership).where(Membership.org_id == org.id))
             await session.exec(delete(Organisation).where(Organisation.id == org.id))

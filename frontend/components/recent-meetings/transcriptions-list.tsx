@@ -19,6 +19,10 @@ import Link from 'next/link'
 import { Fragment, useCallback, useState } from 'react'
 
 function MatchSnippet({ match }: { match: TranscriptionSearchMatch }) {
+  if (match.source === 'keyword' && !match.highlights.length) {
+    return <strong>{match.snippet}</strong>
+  }
+
   let offset = 0
   return (
     <>
@@ -155,7 +159,10 @@ function TranscriptionTableRow({
             )}
             {!searchMatch && !titleMatch && !!keywordMatches?.length && (
               <p className="govuk-body-s govuk-!-margin-bottom-0 govuk-!-margin-top-1">
-                {keywordMatches.length === 1 ? 'Theme: ' : 'Themes: '}
+                {keywordMatches[0].highlights.length
+                  ? 'Theme'
+                  : 'Related theme'}
+                {keywordMatches.length > 1 && 's'}:{' '}
                 {keywordMatches.map((match, index) => (
                   <Fragment key={index}>
                     {index > 0 && ', '}

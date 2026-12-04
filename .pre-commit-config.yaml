@@ -7,6 +7,7 @@ repos:
       - id: check-added-large-files
         name: Check for files larger than 5 MB
         args: ["--maxkb=5120"]
+        exclude: ^backend/models/blink-8M/model\.safetensors$
 
   # - repo: https://github.com/Yelp/detect-secrets
   #   rev: v1.4.0

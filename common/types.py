@@ -74,6 +74,9 @@ class TranscriptionSearchResult(TranscriptionMetadata):
 
 class PaginatedTranscriptionSearchResponse(BaseModel):
     items: list[TranscriptionSearchResult]
+    expanded_search: bool = Field(
+        default=False, description="Related themes returned because literal search found no matches."
+    )
     total_count: int
     page: int
     page_size: int

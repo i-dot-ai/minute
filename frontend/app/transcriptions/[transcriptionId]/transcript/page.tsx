@@ -244,10 +244,15 @@ export default function TranscriptPage({
     searchTerm
   )
   const currentMatch = matches[currentMatchIndex]
-  const matchesByEntry = useMemo(
-    () => Map.groupBy(matches, (match) => match.entryIndex),
-    [matches]
-  )
+  const matchesByEntry = useMemo(() => {
+    const grouped = new Map<number, TranscriptMatch[]>()
+    for (const match of matches) {
+      const entryMatches = grouped.get(match.entryIndex)
+      if (entryMatches) entryMatches.push(match)
+      else grouped.set(match.entryIndex, [match])
+    }
+    return grouped
+  }, [matches])
 
   useEffect(() => {
     setSearchTerm(readTranscriptSearchHash(window.location.hash))

@@ -244,6 +244,36 @@ async def test_update_org_404_for_plain_member(org_fixture):
 
 
 @pytest.mark.asyncio(loop_scope="session")
+async def test_update_org_sets_data_retention(org_fixture):
+    """A permissions_admin sets the org retention cap; name is left untouched."""
+    async with get_test_client() as ac:
+        resp = await ac.patch(f"/organisations/{org_fixture['org_a']}", json={"data_retention_days": 30})
+    assert resp.status_code == 200
+    assert resp.json()["data_retention_days"] == 30
+    # None clears the cap.
+    async with get_test_client() as ac:
+        cleared = await ac.patch(f"/organisations/{org_fixture['org_a']}", json={"data_retention_days": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["data_retention_days"] is None
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_update_org_rejects_sub_one_day_retention(org_fixture):
+    """Retention must be >= 1 day or None, mirroring the user setting."""
+    async with get_test_client() as ac:
+        resp = await ac.patch(f"/organisations/{org_fixture['org_a']}", json={"data_retention_days": 0})
+    assert resp.status_code == 400
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_update_org_retention_404_for_plain_member(org_fixture):
+    """Setting retention needs org.update; a plain member 404s."""
+    async with get_test_client() as ac:
+        resp = await ac.patch(f"/organisations/{org_fixture['org_b']}", json={"data_retention_days": 30})
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio(loop_scope="session")
 async def test_archive_org_allows_permissions_admin_then_blocks_access(org_fixture):
     """A permissions_admin archives the org (204); afterwards even a member
     read 404s."""

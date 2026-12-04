@@ -4,12 +4,13 @@ import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlmodel import and_, col, func, null, select, update
+from sqlmodel import and_, col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio import activity
 
 from common.database.postgres_database import async_engine
-from common.database.postgres_models import JobStatus, MinuteVersion, Recording, Transcription, User
+from common.database.postgres_models import JobStatus, MinuteVersion, Organisation, Recording, Transcription, User
+from common.retention import retention_cutoff
 from common.services.storage_services import get_storage_service
 from common.settings import get_settings
 
@@ -58,10 +59,8 @@ async def cleanup_old_records() -> None:
         statement = (
             select(Transcription)
             .join(User, User.id == Transcription.user_id)
-            .where(
-                col(User.data_retention_days).is_not(null()),
-                Transcription.created_datetime < func.now() - User.data_retention_days * timedelta(days=1),
-            )
+            .join(Organisation, Organisation.id == Transcription.org_id, isouter=True)
+            .where(Transcription.created_datetime < retention_cutoff())
         )
         transcriptions = (await session.exec(statement)).all()
         logger.info("Deleting %d transcriptions.", len(transcriptions))

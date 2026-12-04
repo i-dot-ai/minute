@@ -396,7 +396,8 @@ class OrgCreateRequest(BaseModel):
 
 
 class OrgUpdateRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=255)
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    data_retention_days: int | None = Field(default=None)
 
 
 class OrgSummary(BaseModel):
@@ -405,6 +406,7 @@ class OrgSummary(BaseModel):
     id: uuid.UUID
     name: str
     is_active: bool
+    data_retention_days: int | None = None
 
 
 class OrgListResponse(BaseModel):

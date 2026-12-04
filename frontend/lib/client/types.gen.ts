@@ -451,6 +451,10 @@ export type MyOrg = {
    */
   is_active: boolean
   /**
+   * Data Retention Days
+   */
+  data_retention_days?: number | null
+  /**
    * Roles
    */
   roles: Array<RoleName>
@@ -556,6 +560,10 @@ export type OrgSummary = {
    * Is Active
    */
   is_active: boolean
+  /**
+   * Data Retention Days
+   */
+  data_retention_days?: number | null
 }
 
 /**
@@ -565,7 +573,11 @@ export type OrgUpdateRequest = {
   /**
    * Name
    */
-  name: string
+  name?: string | null
+  /**
+   * Data Retention Days
+   */
+  data_retention_days?: number | null
 }
 
 /**
@@ -1651,39 +1663,6 @@ export type SearchTranscriptionsTranscriptionsSearchGetResponses = {
 export type SearchTranscriptionsTranscriptionsSearchGetResponse =
   SearchTranscriptionsTranscriptionsSearchGetResponses[keyof SearchTranscriptionsTranscriptionsSearchGetResponses]
 
-export type CreateRecordingRecordingsPostData = {
-  body: RecordingCreateRequest
-  headers?: {
-    /**
-     * X-Amzn-Oidc-Data
-     */
-    'x-amzn-oidc-data'?: string | null
-  }
-  path?: never
-  query?: never
-  url: '/recordings'
-}
-
-export type CreateRecordingRecordingsPostErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError
-}
-
-export type CreateRecordingRecordingsPostError =
-  CreateRecordingRecordingsPostErrors[keyof CreateRecordingRecordingsPostErrors]
-
-export type CreateRecordingRecordingsPostResponses = {
-  /**
-   * Successful Response
-   */
-  200: RecordingCreateResponse
-}
-
-export type CreateRecordingRecordingsPostResponse =
-  CreateRecordingRecordingsPostResponses[keyof CreateRecordingRecordingsPostResponses]
-
 export type RetryTranscriptionTranscriptionsTranscriptionIdRetryPostData = {
   body: TranscriptionRetryRequest
   headers?: {
@@ -1836,6 +1815,39 @@ export type SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses = {
 
 export type SaveTranscriptionTranscriptionsTranscriptionIdPatchResponse =
   SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses[keyof SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses]
+
+export type CreateRecordingRecordingsPostData = {
+  body: RecordingCreateRequest
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path?: never
+  query?: never
+  url: '/recordings'
+}
+
+export type CreateRecordingRecordingsPostErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CreateRecordingRecordingsPostError =
+  CreateRecordingRecordingsPostErrors[keyof CreateRecordingRecordingsPostErrors]
+
+export type CreateRecordingRecordingsPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: RecordingCreateResponse
+}
+
+export type CreateRecordingRecordingsPostResponse =
+  CreateRecordingRecordingsPostResponses[keyof CreateRecordingRecordingsPostResponses]
 
 export type GetRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetData =
   {

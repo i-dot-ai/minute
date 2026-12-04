@@ -133,3 +133,5 @@ known-first-party = ["backend", "frontend"]
 "tests/*" = ["S101", "S106", "PLR0913", "PLR0915", "PLR2004", "TD003", "S311"]
 "*/tests/*" = ["S101", "S106", "PLR0913", "PLR0915", "PLR2004", "TD003"]
 "*/tests_playwright/*" = ["S101", "S106", "PLR0913", "PLR2004", "TD003"]
+# Dev/seed scripts: print to stdout as their UX and tolerate long example lines.
+"scripts/*" = ["T201", "E501"]

@@ -6,5 +6,8 @@ export default defineConfig({
     filters: { tags: { exclude: ['Healthcheck'] } },
   },
   output: { path: 'lib/client', format: 'prettier' },
-  plugins: ['@hey-api/client-next', '@tanstack/react-query'],
+  plugins: [
+    { name: '@hey-api/client-next', baseUrl: false },
+    '@tanstack/react-query',
+  ],
 })

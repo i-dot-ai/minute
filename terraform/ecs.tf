@@ -48,8 +48,8 @@ module "backend" {
   host                         = local.host_backend
   load_balancer_security_group = module.load_balancer.load_balancer_security_group_id
   aws_lb_arn                   = module.load_balancer.alb_arn
-  ecs_cluster_id               = data.terraform_remote_state.platform.outputs.ecs_cluster_id
-  ecs_cluster_name             = data.terraform_remote_state.platform.outputs.ecs_cluster_name
+  ecs_cluster_id               = module.ecs_cluster.ecs_cluster_id
+  ecs_cluster_name             = module.ecs_cluster.ecs_cluster_name
   task_additional_iam_policies = local.additional_policy_arns
   certificate_arn              = data.terraform_remote_state.universal.outputs.certificate_arn
   target_group_name_override   = "minute-backend-${var.env}-tg"
@@ -106,8 +106,8 @@ module "frontend" {
   public_host                  = var.edge_networking_enabled ? local.public_host : null
   load_balancer_security_group = module.load_balancer.load_balancer_security_group_id
   aws_lb_arn                   = module.load_balancer.alb_arn
-  ecs_cluster_id               = data.terraform_remote_state.platform.outputs.ecs_cluster_id
-  ecs_cluster_name             = data.terraform_remote_state.platform.outputs.ecs_cluster_name
+  ecs_cluster_id               = module.ecs_cluster.ecs_cluster_id
+  ecs_cluster_name             = module.ecs_cluster.ecs_cluster_name
   create_listener              = true
   certificate_arn              = data.terraform_remote_state.universal.outputs.certificate_arn
   target_group_name_override   = "minute-frontend-${var.env}-tg"
@@ -169,8 +169,8 @@ module "worker" {
   private_subnets              = data.terraform_remote_state.vpc.outputs.private_subnets
   load_balancer_security_group = module.load_balancer.load_balancer_security_group_id
   aws_lb_arn                   = module.load_balancer.alb_arn
-  ecs_cluster_id               = data.terraform_remote_state.platform.outputs.ecs_cluster_id
-  ecs_cluster_name             = data.terraform_remote_state.platform.outputs.ecs_cluster_name
+  ecs_cluster_id               = module.ecs_cluster.ecs_cluster_id
+  ecs_cluster_name             = module.ecs_cluster.ecs_cluster_name
   task_additional_iam_policies = local.additional_policy_arns
   certificate_arn              = data.terraform_remote_state.universal.outputs.certificate_arn
   target_group_name_override   = "minute-worker-${var.env}-tg"
@@ -246,7 +246,7 @@ module "backend-ecs-alarm" {
   source           = "git::https://github.com/i-dot-ai/i-dot-ai-core-terraform-modules.git//modules/observability/ecs-alarms?ref=v1.0.1-ecs-alarms"
   name             = "${local.name}-backend"
   ecs_service_name = module.backend.ecs_service_name
-  ecs_cluster_name = data.terraform_remote_state.platform.outputs.ecs_cluster_name
+  ecs_cluster_name = module.ecs_cluster.ecs_cluster_name
   sns_topic_arn    = [module.sns_topic.sns_topic_arn]
 }
 
@@ -255,7 +255,7 @@ module "frontend-ecs-alarm" {
   source           = "git::https://github.com/i-dot-ai/i-dot-ai-core-terraform-modules.git//modules/observability/ecs-alarms?ref=v1.0.1-ecs-alarms"
   name             = "${local.name}-frontend"
   ecs_service_name = module.frontend.ecs_service_name
-  ecs_cluster_name = data.terraform_remote_state.platform.outputs.ecs_cluster_name
+  ecs_cluster_name = module.ecs_cluster.ecs_cluster_name
   sns_topic_arn    = [module.sns_topic.sns_topic_arn]
 }
 

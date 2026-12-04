@@ -14,6 +14,8 @@ resource "terraform_data" "require_application_contract" {
           try(data.terraform_remote_state.application.outputs.temporal_dependencies.backend_security_group_id, ""),
           try(data.terraform_remote_state.application.outputs.temporal_dependencies.worker_security_group_id, ""),
           try(data.terraform_remote_state.application.outputs.temporal_dependencies.sns_topic_arn, ""),
+          try(data.terraform_remote_state.application.outputs.temporal_dependencies.ecs_cluster_id, ""),
+          try(data.terraform_remote_state.application.outputs.temporal_dependencies.ecs_cluster_name, ""),
         ] : v != ""
       ])
       error_message = "App root (terraform/) outputs are missing or incomplete: Apply the application root first, then re-run the Temporal server deploy."
@@ -54,7 +56,7 @@ resource "aws_cloudwatch_metric_alarm" "temporal_server_no_running_tasks" {
   treat_missing_data  = "breaching"
 
   dimensions = {
-    ClusterName = data.terraform_remote_state.platform.outputs.ecs_cluster_name
+    ClusterName = data.terraform_remote_state.application.outputs.temporal_dependencies.ecs_cluster_name
     ServiceName = module.temporal.ecs_service_name
   }
 

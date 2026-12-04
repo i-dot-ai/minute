@@ -182,10 +182,12 @@ async def test_member_can_read_own_org_file(setup):
 async def test_file_admin_can_read_but_not_edit_or_delete_others_org_file(setup):
     await _promote_caller_to_file_admin(setup["caller_membership_a"])
     async with get_test_client() as ac:
-        read = await ac.get(f"/transcriptions/{setup['tx_other_org_a']}")
+        read_no_reason = await ac.get(f"/transcriptions/{setup['tx_other_org_a']}")
+        read = await ac.get(f"/transcriptions/{setup['tx_other_org_a']}", headers={"X-Access-Reason": "oversight"})
         edit = await ac.patch(f"/transcriptions/{setup['tx_other_org_a']}", json={"title": "hijack"})
         remove = await ac.delete(f"/transcriptions/{setup['tx_other_org_a']}")
-    assert read.status_code == 200  # read.any
+    assert read_no_reason.status_code == 403  # read.any, but reason required
+    assert read.status_code == 200  # read.any with a reason
     assert edit.status_code == 404  # no edit.any
     assert remove.status_code == 404  # no delete.any
 
@@ -233,7 +235,9 @@ async def test_minute_version_read_follows_parent_transcription(setup):
 async def test_file_admin_reads_others_minute_but_cannot_delete(setup):
     await _promote_caller_to_file_admin(setup["caller_membership_a"])
     async with get_test_client() as ac:
-        read = await ac.get(f"/minutes/{setup['minute_tx_other_org_a']}")
+        read_no_reason = await ac.get(f"/minutes/{setup['minute_tx_other_org_a']}")
+        read = await ac.get(f"/minutes/{setup['minute_tx_other_org_a']}", headers={"X-Access-Reason": "oversight"})
         delete_minute = await ac.delete(f"/minutes/{setup['minute_tx_other_org_a']}")
+    assert read_no_reason.status_code == 403
     assert read.status_code == 200
     assert delete_minute.status_code == 404

@@ -7,6 +7,7 @@ import {
   getTemplatesTemplatesGetQueryKey,
   getUserTemplatesUserTemplatesGetOptions,
   getUserTemplatesUserTemplatesGetQueryKey,
+  getUserUsersMeGetQueryKey,
   updateDefaultTemplateUsersDefaultTemplatePatchMutation,
 } from '@/lib/client/@tanstack/react-query.gen'
 import { FeatureFlags } from '@/lib/feature-flags'
@@ -128,6 +129,9 @@ export const StartTranscriptionSection = ({
       })
       queryClient.invalidateQueries({
         queryKey: getUserTemplatesUserTemplatesGetQueryKey(),
+      })
+      queryClient.invalidateQueries({
+        queryKey: getUserUsersMeGetQueryKey(),
       })
     },
   })

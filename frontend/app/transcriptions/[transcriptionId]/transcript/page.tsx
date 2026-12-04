@@ -244,6 +244,10 @@ export default function TranscriptPage({
     searchTerm
   )
   const currentMatch = matches[currentMatchIndex]
+  const matchesByEntry = useMemo(
+    () => Map.groupBy(matches, (match) => match.entryIndex),
+    [matches]
+  )
 
   useEffect(() => {
     setSearchTerm(readTranscriptSearchHash(window.location.hash))
@@ -652,9 +656,7 @@ export default function TranscriptPage({
                         <p className="govuk-body govuk-!-margin-bottom-0">
                           <HighlightedText
                             text={entry.text}
-                            matches={matches.filter(
-                              (match) => match.entryIndex === index
-                            )}
+                            matches={matchesByEntry.get(index) ?? []}
                             currentMatch={currentMatch}
                             currentMatchRef={currentMatchRef}
                           />

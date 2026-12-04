@@ -16,7 +16,7 @@ Idempotent: clears any prior demo rows first.
 import asyncio
 import os
 
-from sqlmodel import col, delete, select
+from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from common.authz import RoleName
@@ -111,7 +111,7 @@ async def main() -> None:
                 # deleted, which an id-based sweep of live child rows would miss.
                 await session.exec(
                     delete(AuditLog).where(
-                        col(AuditLog.event_metadata["transcription_id"].astext).in_([str(tx_id) for tx_id in tx_ids])
+                        AuditLog.event_metadata["transcription_id"].astext.in_([str(tx_id) for tx_id in tx_ids])
                     )
                 )
                 await session.exec(delete(Transcription).where(Transcription.org_id == org.id))

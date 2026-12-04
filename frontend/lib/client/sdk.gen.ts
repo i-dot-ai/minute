@@ -106,12 +106,21 @@ import type {
   ListOrganisationsOrganisationsGetData,
   ListOrganisationsOrganisationsGetErrors,
   ListOrganisationsOrganisationsGetResponses,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetData,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses,
   ListOrgMembersOrganisationsOrgIdMembersGetData,
   ListOrgMembersOrganisationsOrgIdMembersGetErrors,
   ListOrgMembersOrganisationsOrgIdMembersGetResponses,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
   ListTranscriptionsTranscriptionsGetData,
   ListTranscriptionsTranscriptionsGetErrors,
   ListTranscriptionsTranscriptionsGetResponses,
+  ListUserAuditLogUsersMeAuditLogGetData,
+  ListUserAuditLogUsersMeAuditLogGetErrors,
+  ListUserAuditLogUsersMeAuditLogGetResponses,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteData,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteErrors,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteResponses,
@@ -273,27 +282,6 @@ export const searchTranscriptionsTranscriptionsSearchGet = <
   >({ url: '/transcriptions/search', ...options })
 
 /**
- * Create Recording
- */
-export const createRecordingRecordingsPost = <
-  ThrowOnError extends boolean = false,
->(
-  options: Options<CreateRecordingRecordingsPostData, ThrowOnError>
-) =>
-  (options.client ?? client).post<
-    CreateRecordingRecordingsPostResponses,
-    CreateRecordingRecordingsPostErrors,
-    ThrowOnError
-  >({
-    url: '/recordings',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  })
-
-/**
  * Retry Transcription
  *
  * Re-run a failed transcription in place, reusing the existing recording and id.
@@ -376,6 +364,45 @@ export const saveTranscriptionTranscriptionsTranscriptionIdPatch = <
     ThrowOnError
   >({
     url: '/transcriptions/{transcription_id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * List Transcription Audit Log
+ *
+ * Paginated audit log for a transcription and its child resources, newest first.
+ */
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet =
+  <ThrowOnError extends boolean = false>(
+    options: Options<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
+      ThrowOnError
+    >
+  ) =>
+    (options.client ?? client).get<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
+      ThrowOnError
+    >({ url: '/transcriptions/{transcription_id}/audit-log', ...options })
+
+/**
+ * Create Recording
+ */
+export const createRecordingRecordingsPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<CreateRecordingRecordingsPostData, ThrowOnError>
+) =>
+  (options.client ?? client).post<
+    CreateRecordingRecordingsPostResponses,
+    CreateRecordingRecordingsPostErrors,
+    ThrowOnError
+  >({
+    url: '/recordings',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -527,6 +554,22 @@ export const updateDefaultTemplateUsersDefaultTemplatePatch = <
       ...options.headers,
     },
   })
+
+/**
+ * List User Audit Log
+ *
+ * Paginated audit log of everything done to the caller's content, newest first.
+ */
+export const listUserAuditLogUsersMeAuditLogGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListUserAuditLogUsersMeAuditLogGetData, ThrowOnError>
+) =>
+  (options?.client ?? client).get<
+    ListUserAuditLogUsersMeAuditLogGetResponses,
+    ListUserAuditLogUsersMeAuditLogGetErrors,
+    ThrowOnError
+  >({ url: '/users/me/audit-log', ...options })
 
 /**
  * List Minutes For Transcription
@@ -1057,3 +1100,22 @@ export const removeOrgMemberOrganisationsOrgIdMembersUserIdDelete = <
     RemoveOrgMemberOrganisationsOrgIdMembersUserIdDeleteErrors,
     ThrowOnError
   >({ url: '/organisations/{org_id}/members/{user_id}', ...options })
+
+/**
+ * List Org Audit Log
+ *
+ * Paginated audit log for an org, newest first.
+ */
+export const listOrgAuditLogOrganisationsOrgIdAuditLogGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetData,
+    ThrowOnError
+  >
+) =>
+  (options.client ?? client).get<
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses,
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
+    ThrowOnError
+  >({ url: '/organisations/{org_id}/audit-log', ...options })

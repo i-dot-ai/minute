@@ -4,18 +4,20 @@ Note: SQL-backed helpers are lazy-loaded via ``__getattr__`` so
 importing this package doesn't pull in the ORM models at module-load time.
 """
 
-from .data import ROLE_PERMISSIONS, Permission, RoleName
+from .data import ROLE_PERMISSIONS, AccessBasis, Permission, RoleName
 from .models import ActorPermissions
-from .policy import Action, ResourceOwnership, can
+from .policy import Action, ResourceOwnership, authorize_basis, can
 
 __all__ = [
     "ROLE_PERMISSIONS",
+    "AccessBasis",
     "Action",
     "ActorPermissions",
     "Permission",
     "ResourceOwnership",
     "RoleName",
     "active_member_orgs",
+    "authorize_basis",
     "can",
     "context_permissions",
     "query_actor_permissions",

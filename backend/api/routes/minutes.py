@@ -7,8 +7,9 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource
+from backend.api.dependencies.authorization import AccessReasonDep, authorize_resource, authorize_resource_audited
 from backend.utils import temporal
+from common.audit import AuditEventType
 from common.authz import Action
 from common.database.postgres_models import JobStatus, Minute, MinuteVersion, Transcription, UserTemplate
 from common.types import (
@@ -144,7 +145,9 @@ async def create_minute(
 
 
 @minutes_router.get("/minutes/{minutes_id}")
-async def get_minute(minutes_id: uuid.UUID, session: SQLSessionDep, user: UserDep) -> Minute:
+async def get_minute(
+    minutes_id: uuid.UUID, session: SQLSessionDep, user: UserDep, access_reason: AccessReasonDep = None
+) -> Minute:
     query = (
         select(Minute)
         .where(Minute.id == minutes_id)
@@ -154,7 +157,9 @@ async def get_minute(minutes_id: uuid.UUID, session: SQLSessionDep, user: UserDe
     minute = result.first()
     if not minute:
         raise HTTPException(404, "Not found")
-    await authorize_resource(session, user.id, minute, Action.READ)
+    await authorize_resource_audited(
+        session, user, minute, Action.READ, event_type=AuditEventType.VIEW, reason=access_reason
+    )
 
     return minute
 
@@ -173,7 +178,7 @@ async def delete_minute(minute_id: uuid.UUID, session: SQLSessionDep, user: User
 
 @minutes_router.get("/minutes/{minute_id}/versions")
 async def list_minute_versions(
-    minute_id: uuid.UUID, session: SQLSessionDep, user: UserDep
+    minute_id: uuid.UUID, session: SQLSessionDep, user: UserDep, access_reason: AccessReasonDep = None
 ) -> list[MinuteVersionResponse]:
     result = await session.exec(
         select(Minute)
@@ -183,7 +188,9 @@ async def list_minute_versions(
     minute = result.first()
     if not minute:
         raise HTTPException(404)
-    await authorize_resource(session, user.id, minute, Action.READ)
+    await authorize_resource_audited(
+        session, user, minute, Action.READ, event_type=AuditEventType.VIEW, reason=access_reason
+    )
 
     return [
         MinuteVersionResponse(
@@ -255,7 +262,9 @@ async def create_minute_version(
 
 
 @minutes_router.get("/minute_versions/{minute_version_id}")
-async def get_minute_version(minute_version_id: uuid.UUID, session: SQLSessionDep, user: UserDep) -> MinuteVersion:
+async def get_minute_version(
+    minute_version_id: uuid.UUID, session: SQLSessionDep, user: UserDep, access_reason: AccessReasonDep = None
+) -> MinuteVersion:
     query = (
         select(MinuteVersion)
         .where(MinuteVersion.id == minute_version_id)
@@ -264,7 +273,9 @@ async def get_minute_version(minute_version_id: uuid.UUID, session: SQLSessionDe
     minute_version = (await session.exec(query)).first()
     if not minute_version or not minute_version.minute.transcription.user_id:
         raise HTTPException(404, "Not found")
-    await authorize_resource(session, user.id, minute_version, Action.READ)
+    await authorize_resource_audited(
+        session, user, minute_version, Action.READ, event_type=AuditEventType.VIEW, reason=access_reason
+    )
 
     return minute_version
 

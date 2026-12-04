@@ -5,8 +5,9 @@ from fastapi import APIRouter, HTTPException
 from sqlmodel import col, select
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource
+from backend.api.dependencies.authorization import AccessReasonDep, authorize_resource_audited
 from backend.utils.get_file_s3_key import get_file_s3_key
+from common.audit import AuditEventType
 from common.authz import Action, user_has_permission
 from common.database.postgres_models import Permission, Recording, Transcription
 from common.services.storage_services import get_storage_service
@@ -45,10 +46,12 @@ async def create_recording(
 
 @recordings_router.get("/transcriptions/{transcription_id}/recordings")
 async def get_recordings_for_transcription(
-    transcription_id: uuid.UUID, session: SQLSessionDep, user: UserDep
+    transcription_id: uuid.UUID, session: SQLSessionDep, user: UserDep, access_reason: AccessReasonDep = None
 ) -> list[SingleRecording]:
     transcription_row = await session.get(Transcription, transcription_id)
-    transcription = await authorize_resource(session, user.id, transcription_row, Action.READ)
+    transcription = await authorize_resource_audited(
+        session, user, transcription_row, Action.READ, event_type=AuditEventType.VIEW, reason=access_reason
+    )
 
     result = await session.exec(
         select(Recording)

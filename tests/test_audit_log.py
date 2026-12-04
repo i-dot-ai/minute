@@ -4,13 +4,14 @@ Requires the docker-compose Postgres (`make run`).
 """
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
 from sqlmodel import col, delete, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from common.audit import AuditEventType, record_audit_event
+from common.audit import AUDIT_DEDUP_WINDOW, AuditEventType, record_audit_event
 from common.auth import get_user_info
 from common.authz import AccessBasis, RoleName
 from common.database.postgres_database import async_engine
@@ -131,6 +132,124 @@ async def _seed_event(
             resource_owner_user_id=resource_owner_user_id,
             metadata=metadata,
         )
+
+
+async def _audit_rows(transcription_id: uuid.UUID) -> list[AuditLog]:
+    """Every audit row grouped under a transcription, via the metadata key the
+    write path stamps - independent of whether the content still exists."""
+    async with AsyncSession(async_engine) as session:
+        return list(
+            (
+                await session.exec(
+                    select(AuditLog).where(AuditLog.event_metadata["transcription_id"].astext == str(transcription_id))
+                )
+            ).all()
+        )
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_owner_view_is_logged(audit_fixture):
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}")
+    assert resp.status_code == 200
+
+    rows = await _audit_rows(audit_fixture["own_transcription"])
+    assert len(rows) == 1
+    assert rows[0].event_type == AuditEventType.VIEW
+    assert rows[0].resource_type == ResourceType.TRANSCRIPTION
+    assert rows[0].event_metadata["access_basis"] == AccessBasis.OWN
+    assert rows[0].event_metadata["actor_email"] == get_user_info(None).email.lower()
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_file_admin_view_of_others_content_is_logged_as_any(audit_fixture):
+    """Privileged access is allowed (no reason required yet) and logged as ANY."""
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/transcriptions/{audit_fixture['org_transcription']}")
+    assert resp.status_code == 200
+
+    rows = await _audit_rows(audit_fixture["org_transcription"])
+    assert len(rows) == 1
+    assert rows[0].event_metadata["access_basis"] == AccessBasis.ANY
+    assert rows[0].event_metadata.get("reason") is None
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_repeat_views_in_window_collapse_to_one_row(audit_fixture):
+    """The fan-out of a single sitting (many content GETs) must dedupe to one row."""
+    async with get_test_client() as ac:
+        for _ in range(4):
+            resp = await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}")
+            assert resp.status_code == 200
+
+    rows = await _audit_rows(audit_fixture["own_transcription"])
+    assert len(rows) == 1
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_distinct_resource_types_are_not_deduped(audit_fixture):
+    """Viewing the transcription and a minute are separate accesses -> two rows."""
+    async with get_test_client() as ac:
+        await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}")
+        await ac.get(f"/minutes/{audit_fixture['own_minute']}")
+
+    rows = await _audit_rows(audit_fixture["own_transcription"])
+    resource_types = {r.resource_type for r in rows}
+    assert resource_types == {ResourceType.TRANSCRIPTION, ResourceType.MINUTE}
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_view_after_window_creates_new_row(audit_fixture):
+    """A genuine re-visit after the dedup window creates a fresh row."""
+    async with get_test_client() as ac:
+        await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}")
+
+    # Backdate the first row to just outside the window so the next view doesn't dedupe.
+    async with AsyncSession(async_engine) as session:
+        row = (
+            await session.exec(select(AuditLog).where(AuditLog.resource_id == audit_fixture["own_transcription"]))
+        ).one()
+        row.created_datetime = datetime.now(UTC) - AUDIT_DEDUP_WINDOW - timedelta(minutes=1)
+        session.add(row)
+        await session.commit()
+
+    async with get_test_client() as ac:
+        await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}")
+
+    rows = await _audit_rows(audit_fixture["own_transcription"])
+    assert len(rows) == 2
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_minute_view_records_minute_resource_type(audit_fixture):
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/minutes/{audit_fixture['own_minute']}")
+    assert resp.status_code == 200
+
+    rows = await _audit_rows(audit_fixture["own_transcription"])
+    assert len(rows) == 1
+    assert rows[0].resource_type == ResourceType.MINUTE
+    assert rows[0].event_metadata["access_basis"] == AccessBasis.OWN
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_unauthorized_view_is_404_and_not_logged():
+    """A transcription the caller can't see at all is a 404 with no audit row."""
+    stranger_id = uuid.uuid4()
+    async with AsyncSession(async_engine, expire_on_commit=False) as session:
+        stranger = await get_or_create_user(session, "audit-stranger@example.com")
+        orphan = Transcription(id=stranger_id, user_id=stranger.id, org_id=None, title="Private")
+        session.add(orphan)
+        await session.commit()
+
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/transcriptions/{stranger_id}")
+    assert resp.status_code == 404
+    assert await _audit_rows(stranger_id) == []
+
+    async with AsyncSession(async_engine) as session:
+        await session.exec(delete(Transcription).where(Transcription.id == stranger_id))
+        await session.commit()
 
 
 @pytest.mark.asyncio(loop_scope="session")

@@ -9,10 +9,11 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, func, or_, select
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource
+from backend.api.dependencies.authorization import authorize_resource, authorize_resource_audited
 from backend.api.repositories.audit import page_audit_log
 from backend.utils import temporal
 from backend.utils.transcription_search import matching_sources, search_patterns, search_previews
+from common.audit import AuditEventType
 from common.authz import (
     Action,
     query_actor_permissions,
@@ -413,7 +414,9 @@ async def get_transcription(
 ) -> TranscriptionGetResponse:
     """Get a specific transcription by ID."""
     transcription_row = await session.get(Transcription, transcription_id)
-    transcription = await authorize_resource(session, current_user.id, transcription_row, Action.READ)
+    transcription = await authorize_resource_audited(
+        session, current_user, transcription_row, Action.READ, event_type=AuditEventType.VIEW
+    )
     return TranscriptionGetResponse(
         id=transcription.id,
         status=transcription.status,

@@ -7,8 +7,9 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource
+from backend.api.dependencies.authorization import authorize_resource, authorize_resource_audited
 from backend.utils import temporal
+from common.audit import AuditEventType
 from common.authz import Action
 from common.database.postgres_models import JobStatus, Minute, MinuteVersion, Transcription, UserTemplate
 from common.types import (
@@ -154,7 +155,7 @@ async def get_minute(minutes_id: uuid.UUID, session: SQLSessionDep, user: UserDe
     minute = result.first()
     if not minute:
         raise HTTPException(404, "Not found")
-    await authorize_resource(session, user.id, minute, Action.READ)
+    await authorize_resource_audited(session, user, minute, Action.READ, event_type=AuditEventType.VIEW)
 
     return minute
 
@@ -183,7 +184,7 @@ async def list_minute_versions(
     minute = result.first()
     if not minute:
         raise HTTPException(404)
-    await authorize_resource(session, user.id, minute, Action.READ)
+    await authorize_resource_audited(session, user, minute, Action.READ, event_type=AuditEventType.VIEW)
 
     return [
         MinuteVersionResponse(
@@ -264,7 +265,7 @@ async def get_minute_version(minute_version_id: uuid.UUID, session: SQLSessionDe
     minute_version = (await session.exec(query)).first()
     if not minute_version or not minute_version.minute.transcription.user_id:
         raise HTTPException(404, "Not found")
-    await authorize_resource(session, user.id, minute_version, Action.READ)
+    await authorize_resource_audited(session, user, minute_version, Action.READ, event_type=AuditEventType.VIEW)
 
     return minute_version
 

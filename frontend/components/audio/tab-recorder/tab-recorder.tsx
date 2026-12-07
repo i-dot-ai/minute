@@ -108,6 +108,9 @@ function TabRecorder({
   const { requestWakeLock, releaseWakeLock } = useWakeLock()
   const { updateRecording, addRecording, removeRecording } = useRecordingDb()
   const [err, setError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
+  const [tabAudioHeard, setTabAudioHeard] = useState(false)
+  const tabAnalyserRef = useRef<AnalyserNode | null>(null)
   const [isRecording, setIsRecording] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   // Set when discarding mid-recording so onstop drops the audio instead of saving it.
@@ -232,6 +235,15 @@ function TabRecorder({
       const screenGain = newAudioContext.createGain()
       screenGain.gain.value = 1.0
       screenSource.connect(screenGain).connect(gainNode).connect(destination)
+      const tabAnalyser = newAudioContext.createAnalyser()
+      screenSource.connect(tabAnalyser)
+      tabAnalyserRef.current = tabAnalyser
+      screenStream.getAudioTracks()[0].addEventListener('ended', () => {
+        setWarning(
+          'Screen sharing has stopped, so the meeting audio is no longer being recorded. Your microphone is still being recorded.'
+        )
+        posthog.capture('screen_share_ended_mid_recording')
+      })
 
       // Merge both audio streams with gain control
       try {
@@ -255,6 +267,9 @@ function TabRecorder({
           source: 'tab_recorder',
           recording_continued: true,
         })
+        setWarning(
+          "We couldn't access your microphone. Only the meeting audio is being recorded."
+        )
       }
 
       const composedStream = new MediaStream()
@@ -354,6 +369,17 @@ function TabRecorder({
     }
   }, [autoStart, startRecording])
 
+  useEffect(() => {
+    const analyser = tabAnalyserRef.current
+    if (!isRecording || !analyser || tabAudioHeard) return
+    const data = new Uint8Array(analyser.frequencyBinCount)
+    const id = setInterval(() => {
+      analyser.getByteFrequencyData(data)
+      if (data.some((v) => v > 0)) setTabAudioHeard(true)
+    }, 1000)
+    return () => clearInterval(id)
+  }, [isRecording, tabAudioHeard])
+
   return (
     <div className="space-y-4">
       {isRecording ? (
@@ -364,6 +390,12 @@ function TabRecorder({
           onPauseStateChange={handlePauseStateChange}
           onDiscard={() => setIsDialogOpen(true)}
           onGenerate={onGenerate}
+          warning={warning}
+          silenceMessage={
+            tabAudioHeard
+              ? undefined
+              : "We can't hear any audio from your microphone or the meeting. check your sound and sharing settings."
+          }
         />
       ) : (
         err && (

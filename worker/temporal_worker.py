@@ -22,16 +22,18 @@ from temporalio.client import (
     ScheduleRange,
     ScheduleSpec,
 )
+from temporalio.runtime import Runtime, TelemetryConfig
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Worker
 
 from common.sentry import init_sentry
-from common.settings import get_settings
+from common.settings import Settings, get_settings
 from common.workflows import activities
 from common.workflows.cleanup import CleanupWorkflow
 from common.workflows.metrics import MetricsWorkflow
 from common.workflows.minute_version import MinuteEditWorkflow, MinuteGenerationWorkflow
 from common.workflows.transcription import LLM_TASK_QUEUE, STT_TASK_QUEUE, TASK_QUEUE, TranscriptionWorkflow
+from worker.health import start_health_server
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -41,6 +43,27 @@ logger = logging.getLogger(__name__)
 # a race. This covers a cold start (schema setup, then namespace registration).
 NAMESPACE_WAIT_SECONDS = 300
 NAMESPACE_POLL_SECONDS = 2
+
+# Container readiness check (waits for all workers to report ready), keeps retrying until ECS terminates.
+READINESS_POLL_SECONDS = 1
+READINESS_LOG_SECONDS = 15
+
+# The SDK reports worker health to the Temporal server separate from the container healthcheck.
+WORKER_HEARTBEAT_INTERVAL = timedelta(seconds=30)
+
+
+async def _wait_until_started(workers: list[Worker], ready: asyncio.Event) -> None:
+    """Poll until every worker reports running, then set `ready`."""
+    waited = 0.0
+    next_log = READINESS_LOG_SECONDS
+    while not all(worker.is_running for worker in workers):
+        await asyncio.sleep(READINESS_POLL_SECONDS)
+        waited += READINESS_POLL_SECONDS
+        if waited >= next_log:
+            logger.info("Waiting for all workers to report running (%.0fs elapsed)", waited)
+            next_log += READINESS_LOG_SECONDS
+    ready.set()
+    logger.info("All workers started; /health now reports ready")
 
 
 async def _wait_for_namespace(client: Client, namespace: str) -> None:
@@ -96,11 +119,22 @@ async def _ensure_metrics_schedule(client: Client) -> None:
 
 async def main() -> None:
     settings = get_settings()
-    client = await Client.connect(settings.TEMPORAL_ADDRESS, namespace=settings.TEMPORAL_NAMESPACE)
-    await _wait_for_namespace(client, settings.TEMPORAL_NAMESPACE)
-    await _ensure_cleanup_schedule(client)
-    await _ensure_metrics_schedule(client)
 
+    runtime = Runtime(telemetry=TelemetryConfig(), worker_heartbeat_interval=WORKER_HEARTBEAT_INTERVAL)
+    ready = asyncio.Event()
+    health_runner = await start_health_server(ready)
+    try:
+        client = await Client.connect(settings.TEMPORAL_ADDRESS, namespace=settings.TEMPORAL_NAMESPACE, runtime=runtime)
+        await _wait_for_namespace(client, settings.TEMPORAL_NAMESPACE)
+        await _ensure_cleanup_schedule(client)
+        await _ensure_metrics_schedule(client)
+
+        await _run_workers(settings, client, ready)
+    finally:
+        await health_runner.cleanup()
+
+
+async def _run_workers(settings: Settings, client: Client, ready: asyncio.Event) -> None:
     llm_cap = max(settings.MAX_LLM_PROCESSES, 1)
     # One Worker per task queue. Slots per queue = that resource's cap in this process;
     # extra tasks wait on the server (no timeout is consumed while waiting).
@@ -147,6 +181,7 @@ async def main() -> None:
 
     runs = [asyncio.create_task(worker.run()) for worker in workers]
     stopper = asyncio.create_task(stop.wait())
+    readiness = asyncio.create_task(_wait_until_started(workers, ready))
     try:
         finished, _ = await asyncio.wait([*runs, stopper], return_when=asyncio.FIRST_COMPLETED)
         if not stopper.done():
@@ -158,7 +193,10 @@ async def main() -> None:
             msg = "A Temporal worker exited unexpectedly"
             raise RuntimeError(msg)
     finally:
+        ready.clear()
+        readiness.cancel()
         stopper.cancel()
+        await asyncio.gather(readiness, return_exceptions=True)
         # shutdown() tells the SDK to stop polling and cancel in-flight activities; a cancelled
         # attempt is reported to the server as retryable, so Temporal re-runs it on another worker.
         logger.info("Shutting down; cancelling in-flight activities (Temporal re-runs them elsewhere)")

@@ -1031,6 +1031,7 @@ dev = [
     { name = "ruff" },
 ]
 worker = [
+    { name = "aiohttp" },
     { name = "ffmpeg-python" },
     { name = "google-genai" },
     { name = "numpy" },
@@ -1091,6 +1092,7 @@ dev = [
     { name = "ruff", specifier = "==0.8.2" },
 ]
 worker = [
+    { name = "aiohttp", specifier = ">=3.11,<4" },
     { name = "ffmpeg-python", specifier = ">=0.2.0,<0.3" },
     { name = "google-genai", specifier = ">=1.10.0,<2" },
     { name = "numpy", specifier = ">=2,<3" },

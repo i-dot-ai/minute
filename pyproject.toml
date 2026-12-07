@@ -53,6 +53,7 @@ worker = [
     "posthog>=6.6.1,<7",
     "onnxruntime>=1.20,<2",
     "numpy>=2,<3",
+    "aiohttp>=3.11,<4",
 ]
 dev = [
     "bumpversion>=0.6.0,<0.7",

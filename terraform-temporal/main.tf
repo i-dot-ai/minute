@@ -63,7 +63,7 @@ resource "aws_service_discovery_service" "temporal" {
 # --- the server (frontend, history, matching and worker roles in one container) ---
 module "temporal" {
   # checkov:skip=CKV_TF_1: We're using semantic versions instead of commit hash
-  source = "git::https://github.com/i-dot-ai/i-dot-ai-core-terraform-modules.git//modules/infrastructure/ecs?ref=v7.0.1-ecs"
+  source = "git::https://github.com/i-dot-ai/i-dot-ai-core-terraform-modules.git//modules/infrastructure/ecs?ref=v11.0.0-ecs"
 
   name                       = "${local.name}-temporal"
   image_tag                  = var.image_tag

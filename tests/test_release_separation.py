@@ -9,6 +9,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -237,6 +240,22 @@ def test_workflow_and_state_ownership_are_separate():
     assert 'key = "minute-temporal/terraform.tfstate"' in (ROOT / "terraform-temporal/provider.tf").read_text()
     assert "removed {" not in application
     assert 'key = "minute/terraform.tfstate"' in (ROOT / "terraform/provider.tf").read_text()
+
+
+def test_release_recognises_the_deployed_audit_migration():
+    config = Config(str(ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(ROOT / "alembic"))
+    scripts = ScriptDirectory.from_config(config)
+    revisions = {revision.revision for revision in scripts.walk_revisions()}
+    assert "7c4e1a9f2b6d" in revisions
+    assert len(scripts.get_heads()) == 1
+
+
+@pytest.mark.parametrize("path", ["terraform/ecs.tf", "terraform-temporal/main.tf"])
+def test_ecs_releases_use_the_module_with_readiness_and_rollback_defaults(path):
+    sources = [line for line in (ROOT / path).read_text().splitlines() if "//modules/infrastructure/ecs?ref=" in line]
+    assert sources
+    assert all("?ref=v11.0.0-ecs" in source for source in sources)
 
 
 def test_image_publication_is_release_only_and_uses_the_resolved_commit():

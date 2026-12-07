@@ -82,8 +82,8 @@ module "temporal" {
   load_balancer_security_group  = data.terraform_remote_state.application.outputs.temporal_dependencies.alb_security_group_id
   certificate_arn               = data.terraform_remote_state.universal.outputs.certificate_arn
   target_group_name_override    = "minute-temporal-${var.env}-tg"
-  ecs_cluster_id                = data.terraform_remote_state.platform.outputs.ecs_cluster_id
-  ecs_cluster_name              = data.terraform_remote_state.platform.outputs.ecs_cluster_name
+  ecs_cluster_id                = data.terraform_remote_state.application.outputs.temporal_dependencies.ecs_cluster_id
+  ecs_cluster_name              = data.terraform_remote_state.application.outputs.temporal_dependencies.ecs_cluster_name
   task_additional_iam_policies  = { "0" = aws_iam_policy.temporal_runtime_secrets.arn }
   permissions_boundary_name     = "infra/i-dot-ai-${var.env}-minute-perms-boundary-app"
   service_discovery_service_arn = aws_service_discovery_service.temporal.arn

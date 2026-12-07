@@ -136,7 +136,7 @@ resource "aws_security_group_rule" "server_to_database" {
 
 output "temporal_admin" {
   value = {
-    cluster         = data.terraform_remote_state.platform.outputs.ecs_cluster_id
+    cluster         = data.terraform_remote_state.application.outputs.temporal_dependencies.ecs_cluster_id
     task_definition = aws_ecs_task_definition.temporal_admin.arn
     subnets         = data.terraform_remote_state.vpc.outputs.private_subnets
     security_group  = aws_security_group.temporal_admin.id

@@ -1,0 +1,10 @@
+{
+    "model_type": "model2vec",
+    "architectures": [
+        "StaticModel"
+    ],
+    "hidden_dim": 256,
+    "normalize": true,
+    "max_length": 8192,
+    "embedding_dtype": "float32"
+}

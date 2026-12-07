@@ -150,6 +150,29 @@ export default function MinuteVisualizer({
       onSilenceChangeRef.current?.(silent)
     }
 
+    const silenceData = analyserRef.current
+      ? new Uint8Array(analyserRef.current.frequencyBinCount)
+      : null
+    const silenceTimer =
+      isRecording && !isPaused && silenceData
+        ? setInterval(() => {
+            const analyser = analyserRef.current
+            if (!analyser) return
+            analyser.getByteFrequencyData(silenceData)
+            const average =
+              silenceData.reduce((sum, v) => sum + v, 0) / silenceData.length
+            if (average > SILENCE_LEVEL) {
+              silenceStartRef.current = null
+              setSilent(false)
+            } else {
+              silenceStartRef.current ??= Date.now()
+              if (Date.now() - silenceStartRef.current > SILENCE_MS) {
+                setSilent(true)
+              }
+            }
+          }, 1000)
+        : null
+
     const draw = () => {
       const currentBars = barsRef.current
       const barCount = currentBars.length
@@ -170,16 +193,6 @@ export default function MinuteVisualizer({
           dataArray.reduce((sum, v) => sum + v, 0) / dataArray.length
         const hasAudio = average > SILENCE_LEVEL
         showBars = hasAudio
-
-        if (hasAudio) {
-          silenceStartRef.current = null
-          setSilent(false)
-        } else {
-          silenceStartRef.current ??= Date.now()
-          if (Date.now() - silenceStartRef.current > SILENCE_MS) {
-            setSilent(true)
-          }
-        }
 
         if (hasAudio) {
           // Spread the bars across the usable (lower) half of the spectrum so
@@ -205,8 +218,6 @@ export default function MinuteVisualizer({
               : lerp(heightsRef.current[i], target, TWEEN)
           }
         }
-      } else {
-        silenceStartRef.current = null
       }
 
       // Ease heights back down to stubs when idle.
@@ -253,6 +264,7 @@ export default function MinuteVisualizer({
         cancelAnimationFrame(animationRef.current)
         animationRef.current = null
       }
+      if (silenceTimer) clearInterval(silenceTimer)
       // Stopping or pausing isn't silence worth announcing — clear any flag so
       // the next run starts clean.
       setSilent(false)

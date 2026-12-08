@@ -240,7 +240,7 @@ function TabRecorder({
       tabAnalyserRef.current = tabAnalyser
       screenStream.getAudioTracks()[0].addEventListener('ended', () => {
         setWarning(
-          'Screen sharing has stopped. Your microphone is still being recorded. If you still need to record meeting audio, please save and start a new meeting.'
+          'Screen sharing has stopped. Your microphone is still being recorded. If you still need to record meeting audio, save this recording and start a new one.'
         )
         posthog.capture('screen_share_ended_mid_recording')
       })
@@ -268,7 +268,7 @@ function TabRecorder({
           recording_continued: true,
         })
         setWarning(
-          "We couldn't access your microphone. Only the meeting audio is being recorded. Please save this meeting and start a new meeting."
+          "We couldn't access your microphone. Only the meeting audio is being recorded. Save this recording and start a new one."
         )
       }
 
@@ -394,7 +394,7 @@ function TabRecorder({
           silenceMessage={
             tabAudioHeard
               ? undefined
-              : "We can't hear any audio from your microphone or the meeting. Please save this recording, check your sound and sharing settings, and start a new meeting."
+              : "We can't hear any audio. Check you shared your meeting and that the meeting isn't muted. Save this recording and start a new one."
           }
         />
       ) : (

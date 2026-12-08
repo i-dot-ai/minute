@@ -65,7 +65,9 @@ test('virtual meeting silence warning mentions the meeting tab when no tab audio
   await startRecording(page, 'Virtual meeting')
 
   await page.clock.runFor(40_000)
-  await expect(page.getByText('or the meeting')).toBeVisible()
+  await expect(
+    page.getByText('Check you shared your meeting properly')
+  ).toBeVisible()
 })
 
 test('stopping screen sharing shows a warning', async ({ page }) => {

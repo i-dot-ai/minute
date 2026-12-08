@@ -10,7 +10,8 @@ export default function UserAuditLogPage() {
     <div className="govuk-main-wrapper govuk-width-container">
       <div className="govuk-grid-row">
         <div className="govuk-grid-column-full">
-          <h1 className="govuk-heading-l govuk-!-margin-bottom-2">Audit log</h1>
+          <h1 className="govuk-heading-l govuk-!-margin-bottom-2">Activity</h1>
+          <p className="govuk-body">Actions you have performed in Minute.</p>
           <Suspense>
             <PaginatedQuery
               queryOptions={(pagination) =>

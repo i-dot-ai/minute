@@ -16,7 +16,7 @@ import pytest_asyncio
 from sqlmodel import col, delete, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from common.audit import AUDIT_DEDUP_WINDOW, AuditEventType, record_audit_event
+from common.audit import AUDIT_DEDUP_WINDOW, AUDIT_GRANT_TTL, AuditEventType, record_audit_event
 from common.auth import get_user_info
 from common.authz import AccessBasis, RoleName
 from common.database.postgres_database import async_engine
@@ -47,6 +47,12 @@ async def audit_fixture():
     async with AsyncSession(async_engine, expire_on_commit=False) as session:
         caller = await get_or_create_user(session, get_user_info(None).email.lower())
         other = await get_or_create_user(session, OTHER_OWNER_EMAIL)
+        # `other` has a display name (tests name resolution); `caller` has none
+        # (tests the email fallback). Cleared explicitly so a dev seed that set a
+        # name on the shared dummy user can't make this non-deterministic.
+        other.display_name = "Other Owner"
+        caller.display_name = None
+        session.add_all([other, caller])
 
         await session.exec(
             delete(AuditLog).where(
@@ -73,7 +79,8 @@ async def audit_fixture():
         await session.flush()
 
         own_minute = Minute(transcription_id=own_transcription.id, template_name="General")
-        session.add(own_minute)
+        org_minute = Minute(transcription_id=org_transcription.id, template_name="General")
+        session.add_all([own_minute, org_minute])
         await session.commit()
 
         data = {
@@ -81,6 +88,7 @@ async def audit_fixture():
             "org_transcription": org_transcription.id,
             "own_transcription": own_transcription.id,
             "own_minute": own_minute.id,
+            "org_minute": org_minute.id,
             "caller": caller.id,
             "other": other.id,
         }
@@ -89,7 +97,7 @@ async def audit_fixture():
 
     async with AsyncSession(async_engine) as session:
         tx_ids = [data["org_transcription"], data["own_transcription"]]
-        resource_ids = [*tx_ids, data["own_minute"]]
+        resource_ids = [*tx_ids, data["own_minute"], data["org_minute"]]
 
         user_ids = [data["caller"], data["other"]]
         await session.exec(
@@ -152,6 +160,17 @@ async def _audit_rows(transcription_id: uuid.UUID) -> list[AuditLog]:
         )
 
 
+def _grant_url(org_id: uuid.UUID) -> str:
+    """The org-scoped endpoint the client POSTs an access grant to."""
+    return f"/organisations/{org_id}/audit-access-grants"
+
+
+def _grant_body(transcription_id: uuid.UUID, reason: str, action: str = "read") -> dict:
+    """The POST body the client sends to record an exceptional-access grant,
+    built from the scope the 403 returns."""
+    return {"scope": {"type": "transcription", "id": str(transcription_id), "action": action}, "reason": reason}
+
+
 @pytest.mark.asyncio(loop_scope="session")
 async def test_owner_view_is_logged(audit_fixture):
     async with get_test_client() as ac:
@@ -172,42 +191,143 @@ async def test_file_admin_view_without_reason_is_rejected_and_not_logged(audit_f
     async with get_test_client() as ac:
         resp = await ac.get(f"/transcriptions/{audit_fixture['org_transcription']}")
     assert resp.status_code == 403
-    assert resp.json()["detail"]["code"] == "access_reason_required"
+    detail = resp.json()["detail"]
+    assert detail["code"] == "audit_reason_required"
+    # Scope lets the client key the reason by transcription + action, and tells
+    # it which org to POST the grant under.
+    assert detail["scope"] == {
+        "type": "transcription",
+        "id": str(audit_fixture["org_transcription"]),
+        "org_id": str(audit_fixture["org"]),
+        "action": "read",
+    }
 
     assert await _audit_rows(audit_fixture["org_transcription"]) == []
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_file_admin_view_with_reason_is_allowed_and_logged(audit_fixture):
+async def test_file_admin_minute_view_without_reason_returns_transcription_scope(audit_fixture):
+    """A child route (a minute) groups its reason prompt under the parent transcription.
+
+    The minute path carries no transcription id, so the 403 scope must resolve it
+    server-side - this is the grouping the client keys the reason by.
+    """
     async with get_test_client() as ac:
-        resp = await ac.get(
-            f"/transcriptions/{audit_fixture['org_transcription']}",
-            headers={"X-Access-Reason": "Investigating a complaint"},
+        resp = await ac.get(f"/minutes/{audit_fixture['org_minute']}")
+    assert resp.status_code == 403
+    detail = resp.json()["detail"]
+    assert detail["code"] == "audit_reason_required"
+    assert detail["scope"] == {
+        "type": "transcription",
+        "id": str(audit_fixture["org_transcription"]),
+        "org_id": str(audit_fixture["org"]),
+        "action": "read",
+    }
+
+    assert await _audit_rows(audit_fixture["org_transcription"]) == []
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_file_admin_view_with_grant_is_allowed_and_logged(audit_fixture):
+    """With an active grant, the view is served and the VIEW row carries the
+    grant's reason. The grant itself is also recorded as its own audit row."""
+    tx_id = audit_fixture["org_transcription"]
+    async with get_test_client() as ac:
+        # No grant yet -> 403.
+        assert (await ac.get(f"/transcriptions/{tx_id}")).status_code == 403
+        # Record the grant, then retry.
+        grant_resp = await ac.post(
+            _grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "Investigating a complaint")
         )
-        # A repeat within the window (different reason) must not add a row, and
-        # the first reason is preserved.
-        repeat = await ac.get(
-            f"/transcriptions/{audit_fixture['org_transcription']}",
-            headers={"X-Access-Reason": "A different reason"},
-        )
+        resp = await ac.get(f"/transcriptions/{tx_id}")
+        # A repeat within the window must not add another VIEW row.
+        repeat = await ac.get(f"/transcriptions/{tx_id}")
+    assert grant_resp.status_code == 204
     assert resp.status_code == 200
     assert repeat.status_code == 200
 
-    rows = await _audit_rows(audit_fixture["org_transcription"])
-    assert len(rows) == 1
-    assert rows[0].event_metadata["access_basis"] == AccessBasis.ANY
-    assert rows[0].event_metadata.get("reason") == "Investigating a complaint"
+    rows = await _audit_rows(tx_id)
+    grant_rows = [r for r in rows if r.event_type == AuditEventType.EXCEPTIONAL_ACCESS_GRANT]
+    view_rows = [r for r in rows if r.event_type == AuditEventType.VIEW]
+    assert len(grant_rows) == 1
+    assert grant_rows[0].event_metadata.get("reason") == "Investigating a complaint"
+    assert len(view_rows) == 1
+    assert view_rows[0].event_metadata["access_basis"] == AccessBasis.ANY
+    assert view_rows[0].event_metadata.get("reason") == "Investigating a complaint"
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_blank_reason_is_treated_as_missing(audit_fixture):
+async def test_duplicate_grant_within_window_is_noop(audit_fixture):
+    """A second grant POST for an already-active scope is a no-op 204: one grant
+    row, and the first reason is preserved."""
+    tx_id = audit_fixture["org_transcription"]
     async with get_test_client() as ac:
-        resp = await ac.get(
-            f"/transcriptions/{audit_fixture['org_transcription']}",
-            headers={"X-Access-Reason": "   "},
-        )
-    assert resp.status_code == 403
-    assert await _audit_rows(audit_fixture["org_transcription"]) == []
+        first = await ac.post(_grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "Investigating a complaint"))
+        second = await ac.post(_grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "A different reason"))
+    assert first.status_code == 204
+    assert second.status_code == 204
+
+    grant_rows = [r for r in await _audit_rows(tx_id) if r.event_type == AuditEventType.EXCEPTIONAL_ACCESS_GRANT]
+    assert len(grant_rows) == 1
+    assert grant_rows[0].event_metadata.get("reason") == "Investigating a complaint"
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_blank_reason_grant_is_rejected(audit_fixture):
+    """A grant POST with a blank/whitespace reason is a 422 and records nothing."""
+    tx_id = audit_fixture["org_transcription"]
+    async with get_test_client() as ac:
+        resp = await ac.post(_grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "   "))
+    assert resp.status_code == 422
+    assert await _audit_rows(tx_id) == []
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_grant_covers_subresources_without_reprompting(audit_fixture):
+    """One transcription-scoped grant lets the admin reach a child (minute)
+    without a separate prompt, and the child's VIEW row carries the reason."""
+    tx_id = audit_fixture["org_transcription"]
+    minute_id = audit_fixture["org_minute"]
+    async with get_test_client() as ac:
+        # Child 403s without a grant...
+        assert (await ac.get(f"/minutes/{minute_id}")).status_code == 403
+        # ...grant on the parent transcription...
+        await ac.post(_grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "Support request"))
+        # ...and now both the transcription and its child are reachable.
+        assert (await ac.get(f"/transcriptions/{tx_id}")).status_code == 200
+        assert (await ac.get(f"/minutes/{minute_id}")).status_code == 200
+
+    rows = await _audit_rows(tx_id)
+    minute_view = next(
+        r for r in rows if r.event_type == AuditEventType.VIEW and r.resource_type == ResourceType.MINUTE
+    )
+    assert minute_view.event_metadata.get("reason") == "Support request"
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_expired_grant_reprompts(audit_fixture):
+    """A grant older than AUDIT_GRANT_TTL no longer authorises - the GET 403s again."""
+    tx_id = audit_fixture["org_transcription"]
+    async with get_test_client() as ac:
+        await ac.post(_grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "Routine check"))
+        assert (await ac.get(f"/transcriptions/{tx_id}")).status_code == 200
+
+    # Backdate the grant row to just outside the TTL.
+    async with AsyncSession(async_engine) as session:
+        grant = (
+            await session.exec(
+                select(AuditLog).where(
+                    AuditLog.event_metadata["transcription_id"].astext == str(tx_id),
+                    col(AuditLog.event_type) == AuditEventType.EXCEPTIONAL_ACCESS_GRANT,
+                )
+            )
+        ).one()
+        grant.created_datetime = datetime.now(UTC) - AUDIT_GRANT_TTL - timedelta(minutes=1)
+        session.add(grant)
+        await session.commit()
+
+    async with get_test_client() as ac:
+        assert (await ac.get(f"/transcriptions/{tx_id}")).status_code == 403
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -290,24 +410,29 @@ async def test_unauthorized_view_is_404_and_not_logged():
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_audit_log_read_returns_entries_for_file_admin(audit_fixture):
-    # Generate one privileged view (ANY) to log, via a real GET with a reason.
+    # Generate one privileged view (ANY): record a grant, then GET the content.
+    # Read it back from the org log (the transcription log hides the caller's own
+    # events and access grants - see the dedicated exclusion tests).
+    tx_id = audit_fixture["org_transcription"]
     async with get_test_client() as ac:
-        await ac.get(
-            f"/transcriptions/{audit_fixture['org_transcription']}",
-            headers={"X-Access-Reason": "Routine check"},
-        )
-        resp = await ac.get(f"/transcriptions/{audit_fixture['org_transcription']}/audit-log")
+        await ac.post(_grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "Routine check"))
+        await ac.get(f"/transcriptions/{tx_id}")
+        resp = await ac.get(f"/organisations/{audit_fixture['org']}/audit-log")
 
     assert resp.status_code == 200
     body = resp.json()
-    assert body["total_count"] == 1
-    entry = body["items"][0]
-    assert entry["event_type"] == AuditEventType.VIEW
-    assert entry["resource_type"] == ResourceType.TRANSCRIPTION
-    assert entry["access_basis"] == AccessBasis.ANY
-    assert entry["reason"] == "Routine check"
-    assert entry["actor_user_id"] == str(audit_fixture["caller"])
-    assert entry["actor_email"] == get_user_info(None).email.lower()
+    # Both the grant and the view surface in the log.
+    assert body["total_count"] == 2
+    events = {item["event_type"]: item for item in body["items"]}
+    assert AuditEventType.EXCEPTIONAL_ACCESS_GRANT in events
+    view = events[AuditEventType.VIEW]
+    assert view["resource_type"] == ResourceType.TRANSCRIPTION
+    assert view["access_basis"] == AccessBasis.ANY
+    assert view["reason"] == "Routine check"
+    assert view["actor_user_id"] == str(audit_fixture["caller"])
+    assert view["actor_email"] == get_user_info(None).email.lower()
+    # Read-time enrichment: the grouping transcription's title is resolved.
+    assert view["transcription_title"] == "Someone else's meeting"
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -436,28 +561,128 @@ async def test_transcription_audit_log_survives_child_deletion(audit_fixture):
     """A child (e.g. minute) event stays visible in the transcription log after
     the child is deleted, because grouping is on the metadata transcription_id,
     not a live lookup of the child's id."""
+    # Actor is the *other* user (the transcription log hides the caller's own
+    # events), grouped under the colleague-owned transcription.
+    await _seed_event(
+        actor_id=audit_fixture["other"],
+        actor_email=OTHER_OWNER_EMAIL,
+        resource_id=audit_fixture["org_minute"],
+        access_basis=AccessBasis.OWN,
+        resource_owner_user_id=audit_fixture["other"],
+        transcription_id=audit_fixture["org_transcription"],
+    )
+
+    # Delete the child minute — its audit row must remain reachable.
+    async with AsyncSession(async_engine) as session:
+        await session.exec(delete(Minute).where(Minute.id == audit_fixture["org_minute"]))
+        await session.commit()
+
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/transcriptions/{audit_fixture['org_transcription']}/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 1
+    assert body["items"][0]["resource_id"] == str(audit_fixture["org_minute"])
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_transcription_log_excludes_callers_own_events(audit_fixture):
+    """The transcription log shows what *others* did; the caller's own views are hidden."""
     caller_email = get_user_info(None).email.lower()
+    # One event by the caller, one by someone else, both on the same transcription.
     await _seed_event(
         actor_id=audit_fixture["caller"],
         actor_email=caller_email,
-        resource_id=audit_fixture["own_minute"],
+        resource_id=audit_fixture["org_transcription"],
+        access_basis=AccessBasis.ANY,
+        resource_owner_user_id=audit_fixture["other"],
+        transcription_id=audit_fixture["org_transcription"],
+        reason="Caller looked",
+    )
+    await _seed_event(
+        actor_id=audit_fixture["other"],
+        actor_email=OTHER_OWNER_EMAIL,
+        resource_id=audit_fixture["org_transcription"],
+        access_basis=AccessBasis.OWN,
+        resource_owner_user_id=audit_fixture["other"],
+        transcription_id=audit_fixture["org_transcription"],
+    )
+
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/transcriptions/{audit_fixture['org_transcription']}/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 1
+    assert body["items"][0]["actor_user_id"] == str(audit_fixture["other"])
+    # Enrichment: the other user's display name resolves; the title is present.
+    assert body["items"][0]["actor_display_name"] == "Other Owner"
+    assert body["items"][0]["transcription_title"] == "Someone else's meeting"
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_transcription_log_excludes_access_grants_but_org_log_includes_them(audit_fixture):
+    """Access-grant events belong to the org/personal logs, not the transcription one."""
+    tx_id = audit_fixture["org_transcription"]
+    async with get_test_client() as ac:
+        await ac.post(_grant_url(audit_fixture["org"]), json=_grant_body(tx_id, "Routine check"))
+
+        tx_log = (await ac.get(f"/transcriptions/{tx_id}/audit-log")).json()
+        org_log = (await ac.get(f"/organisations/{audit_fixture['org']}/audit-log")).json()
+
+    tx_events = {item["event_type"] for item in tx_log["items"]}
+    org_events = {item["event_type"] for item in org_log["items"]}
+    assert AuditEventType.EXCEPTIONAL_ACCESS_GRANT not in tx_events
+    assert AuditEventType.EXCEPTIONAL_ACCESS_GRANT in org_events
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_audit_entry_falls_back_to_email_when_no_display_name(audit_fixture):
+    """A user without a display name surfaces actor_display_name=None (UI falls back to email)."""
+    # The caller has no display_name; an admin views their content so it lands on
+    # the caller's user log.
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=get_user_info(None).email.lower(),
+        resource_id=audit_fixture["own_transcription"],
         access_basis=AccessBasis.OWN,
         resource_owner_user_id=audit_fixture["caller"],
         transcription_id=audit_fixture["own_transcription"],
     )
 
-    # Delete the child minute — its audit row must remain reachable.
+    async with get_test_client() as ac:
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    entry = resp.json()["items"][0]
+    assert entry["actor_display_name"] is None
+    assert entry["actor_email"] == get_user_info(None).email.lower()
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_audit_entry_title_is_none_for_deleted_transcription(audit_fixture):
+    """A deleted transcription resolves to transcription_title=None (UI shows '(deleted)')."""
+    # Seed an event on the caller's own content, then delete the transcription.
+    await _seed_event(
+        actor_id=audit_fixture["other"],
+        actor_email=OTHER_OWNER_EMAIL,
+        resource_id=audit_fixture["own_transcription"],
+        access_basis=AccessBasis.ANY,
+        resource_owner_user_id=audit_fixture["caller"],
+        transcription_id=audit_fixture["own_transcription"],
+        reason="Support",
+    )
     async with AsyncSession(async_engine) as session:
-        await session.exec(delete(Minute).where(Minute.id == audit_fixture["own_minute"]))
+        await session.exec(delete(Transcription).where(Transcription.id == audit_fixture["own_transcription"]))
         await session.commit()
 
     async with get_test_client() as ac:
-        resp = await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}/audit-log")
+        resp = await ac.get("/users/me/audit-log")
 
     assert resp.status_code == 200
-    body = resp.json()
-    assert body["total_count"] == 1
-    assert body["items"][0]["resource_id"] == str(audit_fixture["own_minute"])
+    entry = resp.json()["items"][0]
+    assert entry["transcription_title"] is None
 
 
 @pytest.mark.asyncio(loop_scope="session")

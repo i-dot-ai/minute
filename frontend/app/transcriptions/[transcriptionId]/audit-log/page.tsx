@@ -16,7 +16,11 @@ export default function TranscriptionAuditLogPage({
     <div className="govuk-main-wrapper govuk-width-container">
       <div className="govuk-grid-row">
         <div className="govuk-grid-column-full">
-          <h1 className="govuk-heading-l govuk-!-margin-bottom-2">Audit log</h1>
+          <h1 className="govuk-heading-l govuk-!-margin-bottom-2">Activity</h1>
+          <p className="govuk-body">
+            What has happened to this meeting, and who else has opened it. Times
+            you opened it yourself are not shown.
+          </p>
           <Suspense>
             <PaginatedQuery
               queryOptions={(pagination) =>
@@ -28,7 +32,7 @@ export default function TranscriptionAuditLogPage({
                 )
               }
             >
-              {(items) => <AuditLogTable items={items} />}
+              {(items) => <AuditLogTable items={items} showMeeting={false} />}
             </PaginatedQuery>
           </Suspense>
         </div>

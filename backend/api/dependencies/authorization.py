@@ -1,21 +1,16 @@
 """Resource-level authorization helpers for content routes."""
 
-from typing import Annotated, TypeVar
+from typing import TypeVar
 from uuid import UUID
 
-from fastapi import Header, HTTPException
+from fastapi import HTTPException
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from common.audit import AuditEventType, record_audit_event
+from common.audit import AuditEventType, active_access_grant, record_audit_event
 from common.authz import AccessBasis, Action, ResourceOwnership, authorize_basis, context_permissions
 from common.database.postgres_models import Minute, MinuteVersion, Recording, ResourceType, Transcription, User
 
 _AuthzResource = TypeVar("_AuthzResource", Transcription, Recording, Minute, MinuteVersion)
-
-# Reason an admin gives for accessing someone else's content. Sent as
-# part of the GET as a header to avoid having to POST to fetch data or
-# add the reason in query params which get logged by Sentry/elsewhere.
-AccessReasonDep = Annotated[str | None, Header(alias="X-Access-Reason")]
 
 
 def _resolve_ownership(resource: _AuthzResource) -> ResourceOwnership | None:
@@ -43,7 +38,7 @@ def _resolve_transcription_id(resource: _AuthzResource) -> UUID | None:
     return minute.transcription_id if minute is not None else None
 
 
-async def _authorize(
+async def authorize_resource(
     session: AsyncSession,
     user_id: UUID,
     resource: _AuthzResource | None,
@@ -70,15 +65,27 @@ async def _authorize(
     return resource, ownership, basis
 
 
-async def authorize_resource(
-    session: AsyncSession,
-    user_id: UUID,
-    resource: _AuthzResource | None,
-    action: Action,
-) -> _AuthzResource:
-    """Return ``resource`` if ``user_id`` may ``action`` it, else raise 404."""
-    resource, _, _ = await _authorize(session, user_id, resource, action)
-    return resource
+def _audit_reason_required(transcription_id: UUID | None, org_id: UUID | None, action: Action) -> HTTPException:
+    """The 403 returned when privileged (ANY) access needs a justification.
+
+    The ``scope`` lets the client key the reason prompt (and the subsequent
+    grant POST) by transcription + action, so a child route whose own path
+    carries no transcription id still prompts under the parent transcription.
+    ``org_id`` tells the client which org to POST the grant under.
+    """
+    return HTTPException(
+        status_code=403,
+        detail={
+            "code": "audit_reason_required",
+            "message": "This content belongs to another user, you must provide a justification to view it.",
+            "scope": {
+                "type": ResourceType.TRANSCRIPTION.value,
+                "id": str(transcription_id) if transcription_id is not None else None,
+                "org_id": str(org_id) if org_id is not None else None,
+                "action": action.value,
+            },
+        },
+    )
 
 
 async def authorize_resource_audited(
@@ -88,29 +95,30 @@ async def authorize_resource_audited(
     action: Action,
     *,
     event_type: AuditEventType,
-    reason: str | None = None,
 ) -> _AuthzResource:
-    """Authorize ``actor`` for ``action``, then write an audit record."""
-    resource, ownership, basis = await _authorize(session, actor.id, resource, action)
+    """Authorize ``actor`` for ``action``, then write an audit record.
 
-    clean_reason = reason.strip() if reason else None
-    if basis == AccessBasis.ANY and not clean_reason:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "code": "access_reason_required",
-                "message": "A reason is required to access this content.",
-            },
-        )
-
-    # Group the event with its transcription (survives content deletion) and, for
-    # privileged (ANY) access, record the justification.
-    metadata: dict = {}
+    For privileged (ANY) access the actor must hold an active
+    exceptional-access grant for the resource's transcription (established via
+    ``POST /audit-access-grants``). Without one this raises a 403.
+    """
+    resource, ownership, basis = await authorize_resource(session, actor.id, resource, action)
     transcription_id = _resolve_transcription_id(resource)
+    metadata: dict = {}
     if transcription_id is not None:
         metadata["transcription_id"] = str(transcription_id)
+
     if basis == AccessBasis.ANY:
-        metadata["reason"] = clean_reason
+        grant = (
+            await active_access_grant(
+                session, actor_id=actor.id, transcription_id=transcription_id, action=action.value
+            )
+            if transcription_id is not None
+            else None
+        )
+        if grant is None:
+            raise _audit_reason_required(transcription_id, ownership.org_id, action)
+        metadata["reason"] = grant.event_metadata.get("reason")
 
     await record_audit_event(
         session,

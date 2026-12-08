@@ -14,18 +14,7 @@ def _redact_search_query(event: dict[str, Any], hint: dict[str, Any]) -> dict[st
     if SEARCH_PATH.match(urlsplit(request.get("url", "")).path):
         request["url"] = request["url"].partition("?")[0]
         request.pop("query_string", None)
-    _scrub_access_reason(request)
     return event
-
-
-def _scrub_access_reason(request: dict[str, Any]) -> None:
-    """Drop the X-Access-Reason header from captured events."""
-    headers = request.get("headers")
-    if not isinstance(headers, dict):
-        return
-    for key in list(headers):
-        if key.lower() == "x-access-reason":
-            headers[key] = "[redacted]"
 
 
 def init_sentry() -> None:

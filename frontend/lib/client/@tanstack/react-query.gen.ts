@@ -13,6 +13,7 @@ import {
   addMemberRolesOrganisationsOrgIdMembersUserIdRolesPost,
   addOrgMemberOrganisationsOrgIdMembersPost,
   archiveOrgOrganisationsOrgIdDelete,
+  createAuditAccessGrant,
   createMinuteTranscriptionTranscriptionIdMinutesPost,
   createMinuteVersionMinutesMinuteIdVersionsPost,
   createOrgOrganisationsPost,
@@ -71,6 +72,9 @@ import type {
   ArchiveOrgOrganisationsOrgIdDeleteData,
   ArchiveOrgOrganisationsOrgIdDeleteError,
   ArchiveOrgOrganisationsOrgIdDeleteResponse,
+  CreateAuditAccessGrantData,
+  CreateAuditAccessGrantError,
+  CreateAuditAccessGrantResponse,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostData,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostError,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostResponse,
@@ -2165,3 +2169,32 @@ export const listOrgAuditLogOrganisationsOrgIdAuditLogGetInfiniteOptions = (
         listOrgAuditLogOrganisationsOrgIdAuditLogGetInfiniteQueryKey(options),
     }
   )
+
+/**
+ * Create Audit Access Grant
+ *
+ * Record a justification for exceptional (admin) access to a transcription.
+ */
+export const createAuditAccessGrantMutation = (
+  options?: Partial<Options<CreateAuditAccessGrantData>>
+): UseMutationOptions<
+  CreateAuditAccessGrantResponse,
+  CreateAuditAccessGrantError,
+  Options<CreateAuditAccessGrantData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    CreateAuditAccessGrantResponse,
+    CreateAuditAccessGrantError,
+    Options<CreateAuditAccessGrantData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await createAuditAccessGrant({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      })
+      return data
+    },
+  }
+  return mutationOptions
+}

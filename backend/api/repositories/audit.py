@@ -1,14 +1,21 @@
 import math
 from collections.abc import Sequence
 
+from sqlalchemy import cast
+from sqlalchemy.types import Text
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from common.database.postgres_models import AuditLog
+from common.database.postgres_models import AuditLog, Transcription, User
 from common.types import AuditLogEntry, PaginatedAuditLogResponse
 
 
-def audit_entry_from_row(row: AuditLog) -> AuditLogEntry:
+def audit_entry_from_row(
+    row: AuditLog,
+    *,
+    actor_display_name: str | None = None,
+    transcription_title: str | None = None,
+) -> AuditLogEntry:
     """Map an ``AuditLog`` row to its API representation."""
     return AuditLogEntry(
         id=row.id,
@@ -20,6 +27,8 @@ def audit_entry_from_row(row: AuditLog) -> AuditLogEntry:
         resource_id=row.resource_id,
         resource_owner_user_id=row.resource_owner_user_id,
         metadata=row.event_metadata,
+        actor_display_name=actor_display_name,
+        transcription_title=transcription_title,
     )
 
 
@@ -34,13 +43,24 @@ async def page_audit_log(session: AsyncSession, predicate, page: int, page_size:
     """Count, fetch and paginate audit rows matching ``predicate``, newest first."""
     offset = (page - 1) * page_size
     total_count = (await session.exec(select(func.count(col(AuditLog.id))).where(predicate))).one()
+
     rows = (
         await session.exec(
-            select(AuditLog)
+            select(AuditLog, User.display_name, Transcription.title)
+            .outerjoin(User, col(User.id) == AuditLog.actor_user_id)
+            .outerjoin(
+                Transcription,
+                cast(col(Transcription.id), Text) == AuditLog.event_metadata["transcription_id"].astext,
+            )
             .where(predicate)
             .order_by(col(AuditLog.created_datetime).desc())
             .offset(offset)
             .limit(page_size)
         )
     ).all()
-    return paginate([audit_entry_from_row(row) for row in rows], total_count, page, page_size)
+
+    items = [
+        audit_entry_from_row(row, actor_display_name=display_name, transcription_title=title)
+        for row, display_name, title in rows
+    ]
+    return paginate(items, total_count, page, page_size)

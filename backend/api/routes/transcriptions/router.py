@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from sqlalchemy import tuple_, update
+from sqlalchemy import and_, tuple_, update
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, func, or_, select
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import AccessReasonDep, authorize_resource, authorize_resource_audited
+from backend.api.dependencies.authorization import authorize_resource, authorize_resource_audited
 from backend.api.repositories.audit import page_audit_log
 from backend.utils import temporal
 from backend.utils.semantic_search import embed_query, related_keywords
@@ -333,7 +333,7 @@ async def create_transcription(
     recording_row = (
         await session.exec(select(Recording).where(Recording.id == request.recording_id).with_for_update())
     ).first()
-    recording = await authorize_resource(session, current_user.id, recording_row, Action.EDIT)
+    recording, _, _ = await authorize_resource(session, current_user.id, recording_row, Action.EDIT)
     # A recording belongs to exactly one transcription: re-submitting it must not
     # re-link the audio (orphaning the first transcription and re-queueing work).
     if recording.transcription_id is not None:
@@ -400,7 +400,7 @@ async def retry_transcription(
             )
         )
     ).first()
-    transcription = await authorize_resource(session, current_user.id, transcription_row, Action.EDIT)
+    transcription, _, _ = await authorize_resource(session, current_user.id, transcription_row, Action.EDIT)
     if transcription.status != JobStatus.FAILED:
         raise HTTPException(400, detail="Only failed transcriptions can be retried")
     await _check_retry_workflow(transcription.id)
@@ -472,12 +472,11 @@ async def get_transcription(
     transcription_id: uuid.UUID,
     session: SQLSessionDep,
     current_user: UserDep,
-    access_reason: AccessReasonDep = None,
 ) -> TranscriptionGetResponse:
     """Get a specific transcription by ID."""
     transcription_row = await session.get(Transcription, transcription_id)
     transcription = await authorize_resource_audited(
-        session, current_user, transcription_row, Action.READ, event_type=AuditEventType.VIEW, reason=access_reason
+        session, current_user, transcription_row, Action.READ, event_type=AuditEventType.VIEW
     )
     return TranscriptionGetResponse(
         id=transcription.id,
@@ -504,7 +503,7 @@ async def save_transcription(
     logger.info("Saving transcription")
     # Use the transcription service to handle the save operation
     transcription_row = await session.get(Transcription, transcription_id)
-    transcription = await authorize_resource(session, current_user.id, transcription_row, Action.EDIT)
+    transcription, _, _ = await authorize_resource(session, current_user.id, transcription_row, Action.EDIT)
     # The workflow writes the row (speakers, title) while it is processing, so an edit now
     # would race those writes.
     if transcription.status in (JobStatus.AWAITING_START, JobStatus.IN_PROGRESS):
@@ -538,7 +537,7 @@ async def delete_transcription(transcription_id: uuid.UUID, session: SQLSessionD
     """Delete a specific transcription by ID."""
     # First check if the transcription exists and the caller may delete it
     transcription_row = await session.get(Transcription, transcription_id)
-    transcription = await authorize_resource(session, current_user.id, transcription_row, Action.DELETE)
+    transcription, _, _ = await authorize_resource(session, current_user.id, transcription_row, Action.DELETE)
 
     # Delete the transcription
     await session.delete(transcription)
@@ -557,5 +556,9 @@ async def list_transcription_audit_log(
     transcription_row = await session.get(Transcription, transcription_id)
     await authorize_resource(session, user.id, transcription_row, Action.AUDIT_VIEW)
 
-    predicate = AuditLog.event_metadata["transcription_id"].astext == str(transcription_id)
+    predicate = and_(
+        AuditLog.event_metadata["transcription_id"].astext == str(transcription_id),
+        col(AuditLog.actor_user_id) != user.id,
+        col(AuditLog.event_type) != AuditEventType.EXCEPTIONAL_ACCESS_GRANT,
+    )
     return await page_audit_log(session, predicate, page, page_size)

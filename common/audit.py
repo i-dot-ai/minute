@@ -19,10 +19,14 @@ logger = logging.getLogger(__name__)
 # Repeat VIEWs by the same actor collapse into the first log to avoid noise.
 AUDIT_DEDUP_WINDOW = timedelta(minutes=20)
 
+# How long an exceptional-access grant stays active.
+AUDIT_GRANT_TTL = timedelta(minutes=20)
+
 
 class AuditEventType(StrEnum):
     VIEW = "view"
     EXPORT = "export"
+    EXCEPTIONAL_ACCESS_GRANT = "exceptional_access_grant"
 
 
 async def record_audit_event(
@@ -97,3 +101,64 @@ async def record_audit_event(
         return None
     await session.refresh(entry)
     return entry
+
+
+async def active_access_grant(
+    session: AsyncSession,
+    *,
+    actor_id: UUID,
+    transcription_id: UUID,
+    action: str,
+) -> "AuditLog | None":
+    """The actor's most recent, still-active exceptional-access grant for a
+    transcription + action, or ``None``.
+    """
+    from common.database.postgres_models import AuditLog
+
+    return (
+        await session.exec(
+            select(AuditLog)
+            .where(
+                col(AuditLog.event_type) == AuditEventType.EXCEPTIONAL_ACCESS_GRANT,
+                AuditLog.actor_user_id == actor_id,
+                AuditLog.event_metadata["transcription_id"].astext == str(transcription_id),
+                AuditLog.event_metadata["exceptional_access_grant_action"].astext == action,
+                col(AuditLog.created_datetime) >= now() - AUDIT_GRANT_TTL,
+            )
+            .order_by(col(AuditLog.created_datetime).desc())
+            .limit(1)
+        )
+    ).first()
+
+
+async def record_access_grant(
+    session: AsyncSession,
+    *,
+    actor: "User",
+    transcription_id: UUID,
+    action: str,
+    reason: str,
+    org_id: UUID | None = None,
+    resource_owner_user_id: UUID | None = None,
+) -> "AuditLog | None":
+    """Write an ``exceptional_access_grant`` audit row recording that ``actor``
+    justified privileged access to ``transcription_id``.
+    """
+    from common.database.postgres_models import ResourceType
+
+    return await record_audit_event(
+        session,
+        actor=actor,
+        event_type=AuditEventType.EXCEPTIONAL_ACCESS_GRANT,
+        access_basis=AccessBasis.ANY,
+        org_id=org_id,
+        resource_type=ResourceType.TRANSCRIPTION,
+        resource_id=transcription_id,
+        resource_owner_user_id=resource_owner_user_id,
+        metadata={
+            "transcription_id": str(transcription_id),
+            "reason": reason,
+            "exceptional_access_grant_action": action,
+        },
+        blocking=True,
+    )

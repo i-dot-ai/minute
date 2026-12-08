@@ -71,9 +71,37 @@ export type AssignableRolesResponse = {
 }
 
 /**
+ * AuditAccessGrantRequest
+ */
+export type AuditAccessGrantRequest = {
+  scope: AuditAccessScope
+  /**
+   * Reason
+   */
+  reason: string
+}
+
+/**
+ * AuditAccessScope
+ *
+ * Identifies the content an access grant applies to.
+ */
+export type AuditAccessScope = {
+  type: ResourceType
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Action
+   */
+  action: string
+}
+
+/**
  * AuditEventType
  */
-export type AuditEventType = 'view' | 'export'
+export type AuditEventType = 'view' | 'export' | 'exceptional_access_grant'
 
 /**
  * AuditLogEntry
@@ -113,6 +141,14 @@ export type AuditLogEntry = {
   metadata?: {
     [key: string]: unknown
   }
+  /**
+   * Actor Display Name
+   */
+  actor_display_name?: string | null
+  /**
+   * Transcription Title
+   */
+  transcription_title?: string | null
   /**
    * Actor Email
    *
@@ -3516,3 +3552,41 @@ export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses = {
 
 export type ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponse =
   ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses[keyof ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses]
+
+export type CreateAuditAccessGrantData = {
+  body: AuditAccessGrantRequest
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path: {
+    /**
+     * Org Id
+     */
+    org_id: string
+  }
+  query?: never
+  url: '/organisations/{org_id}/audit-access-grants'
+}
+
+export type CreateAuditAccessGrantErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CreateAuditAccessGrantError =
+  CreateAuditAccessGrantErrors[keyof CreateAuditAccessGrantErrors]
+
+export type CreateAuditAccessGrantResponses = {
+  /**
+   * Successful Response
+   */
+  204: void
+}
+
+export type CreateAuditAccessGrantResponse =
+  CreateAuditAccessGrantResponses[keyof CreateAuditAccessGrantResponses]

@@ -12,6 +12,9 @@ import type {
   ArchiveOrgOrganisationsOrgIdDeleteData,
   ArchiveOrgOrganisationsOrgIdDeleteErrors,
   ArchiveOrgOrganisationsOrgIdDeleteResponses,
+  CreateAuditAccessGrantData,
+  CreateAuditAccessGrantErrors,
+  CreateAuditAccessGrantResponses,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostData,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostErrors,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostResponses,
@@ -1123,3 +1126,24 @@ export const listOrgAuditLogOrganisationsOrgIdAuditLogGet = <
     ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
     ThrowOnError
   >({ url: '/organisations/{org_id}/audit-log', ...options })
+
+/**
+ * Create Audit Access Grant
+ *
+ * Record a justification for exceptional (admin) access to a transcription.
+ */
+export const createAuditAccessGrant = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAuditAccessGrantData, ThrowOnError>
+) =>
+  (options.client ?? client).post<
+    CreateAuditAccessGrantResponses,
+    CreateAuditAccessGrantErrors,
+    ThrowOnError
+  >({
+    url: '/organisations/{org_id}/audit-access-grants',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })

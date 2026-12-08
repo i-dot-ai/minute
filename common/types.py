@@ -96,11 +96,13 @@ class AuditLogEntry(BaseModel):
     created_datetime: datetime
     org_id: uuid.UUID | None = None
     actor_user_id: uuid.UUID | None = None
+    actor_display_name: str | None = None
     event_type: AuditEventType
     resource_type: ResourceType | None = None
     resource_id: uuid.UUID | None = None
     resource_owner_user_id: uuid.UUID | None = None
     metadata: dict = Field(default_factory=dict)
+    transcription_title: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -130,6 +132,19 @@ class PaginatedAuditLogResponse(BaseModel):
     page: int
     page_size: int
     total_pages: int
+
+
+class AuditAccessScope(BaseModel):
+    """Identifies the content an access grant applies to."""
+
+    type: ResourceType
+    id: uuid.UUID
+    action: str
+
+
+class AuditAccessGrantRequest(BaseModel):
+    scope: AuditAccessScope
+    reason: str
 
 
 class TranscriptionCreateRequest(BaseModel):

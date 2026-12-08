@@ -17,6 +17,9 @@ export default function OrgAuditLogPage({
       <div className="govuk-grid-row">
         <div className="govuk-grid-column-full">
           <h1 className="govuk-heading-l govuk-!-margin-bottom-2">Audit log</h1>
+          <p className="govuk-body">
+            Actions performed by members of your organisation.
+          </p>
           <Suspense>
             <PaginatedQuery
               queryOptions={(pagination) =>

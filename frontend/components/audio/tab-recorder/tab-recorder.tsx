@@ -394,7 +394,7 @@ function TabRecorder({
           silenceMessage={
             tabAudioHeard
               ? undefined
-              : "We can't hear any audio. Check you shared your meeting and that the meeting isn't muted. Save this recording and start a new one."
+              : "We can't hear any audio. Check you shared your meeting properly and that it isn't muted. Save this recording and start a new one."
           }
         />
       ) : (

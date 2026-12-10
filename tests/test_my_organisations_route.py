@@ -105,6 +105,7 @@ async def test_my_organisations_returns_active_membership_with_authz(my_orgs_fix
     row = _org(resp.json(), my_orgs_fixture["active"])
     assert row is not None
     assert row["name"] == ORG_ACTIVE
+    assert row["data_retention_days"] == 30
     assert set(row["roles"]) == {ROLE_MEMBER, ROLE_PERMISSIONS_ADMIN}
     assert "membership.manage" in row["my_permissions"]  # from permissions_admin
     assert "file.create" in row["my_permissions"]  # from member baseline

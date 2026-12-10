@@ -1619,7 +1619,10 @@ export const listOrgMembersOrganisationsOrgIdMembersGetQueryKey = (
 /**
  * List Org Members
  *
- * List the members of an organisation.
+ * List the members of an organisation, paginated.
+ *
+ * Only active members are returned; ordering is by email so pages are
+ * deterministic.
  */
 export const listOrgMembersOrganisationsOrgIdMembersGetOptions = (
   options: Options<ListOrgMembersOrganisationsOrgIdMembersGetData>
@@ -1641,6 +1644,62 @@ export const listOrgMembersOrganisationsOrgIdMembersGetOptions = (
     },
     queryKey: listOrgMembersOrganisationsOrgIdMembersGetQueryKey(options),
   })
+
+export const listOrgMembersOrganisationsOrgIdMembersGetInfiniteQueryKey = (
+  options: Options<ListOrgMembersOrganisationsOrgIdMembersGetData>
+): QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>> =>
+  createQueryKey('listOrgMembersOrganisationsOrgIdMembersGet', options, true)
+
+/**
+ * List Org Members
+ *
+ * List the members of an organisation, paginated.
+ *
+ * Only active members are returned; ordering is by email so pages are
+ * deterministic.
+ */
+export const listOrgMembersOrganisationsOrgIdMembersGetInfiniteOptions = (
+  options: Options<ListOrgMembersOrganisationsOrgIdMembersGetData>
+) =>
+  infiniteQueryOptions<
+    ListOrgMembersOrganisationsOrgIdMembersGetResponse,
+    ListOrgMembersOrganisationsOrgIdMembersGetError,
+    InfiniteData<ListOrgMembersOrganisationsOrgIdMembersGetResponse>,
+    QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>>,
+    | number
+    | Pick<
+        QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>>[0],
+        'body' | 'headers' | 'path' | 'query'
+      >
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>>[0],
+          'body' | 'headers' | 'path' | 'query'
+        > =
+          typeof pageParam === 'object'
+            ? pageParam
+            : {
+                query: {
+                  page: pageParam,
+                },
+              }
+        const params = createInfiniteParams(queryKey, page)
+        const { data } = await listOrgMembersOrganisationsOrgIdMembersGet({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        })
+        return data
+      },
+      queryKey:
+        listOrgMembersOrganisationsOrgIdMembersGetInfiniteQueryKey(options),
+    }
+  )
 
 /**
  * Add Org Member

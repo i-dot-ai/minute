@@ -1,6 +1,6 @@
 'use client'
 
-import { LogOut, User } from 'lucide-react'
+import { LogOut, User, Settings } from 'lucide-react'
 import {
   Popover,
   PopoverContent,
@@ -9,7 +9,10 @@ import {
 import { useEffect, useState } from 'react'
 import { GuardedLink } from '@/components/navigation/guarded-link'
 import ProfileAvatar from '@/components/profile-avatar'
-import { getUserUsersMeGetOptions } from '@/lib/client/@tanstack/react-query.gen'
+import {
+  getMyOrganisationsUsersMeOrganisationsGetOptions,
+  getUserUsersMeGetOptions,
+} from '@/lib/client/@tanstack/react-query.gen'
 import { useQuery } from '@tanstack/react-query'
 import { usePathname } from 'next/navigation'
 
@@ -17,7 +20,11 @@ const ProfilePopover = () => {
   const [isOpen, setIsOpen] = useState(false)
   const pathname = usePathname()
   const { data: user } = useQuery({ ...getUserUsersMeGetOptions() })
+  const { data: organisations } = useQuery({
+    ...getMyOrganisationsUsersMeOrganisationsGetOptions(),
+  })
   useEffect(() => setIsOpen(false), [pathname])
+  const organisation = organisations?.orgs ? organisations.orgs[0] : null
 
   return (
     <>
@@ -67,6 +74,21 @@ const ProfilePopover = () => {
                   Your account
                 </GuardedLink>
               </li>
+              {organisation &&
+              organisation.roles.includes('permissions_admin') ? (
+                <li className="govuk-service-navigation__item flex w-full">
+                  <GuardedLink
+                    href="/organisation"
+                    className="govuk-service-navigation__link"
+                  >
+                    <Settings className="size-5" />
+                    Your organisation
+                  </GuardedLink>
+                </li>
+              ) : (
+                <></>
+              )}
+
               <li className="govuk-service-navigation__item w-full">
                 <GuardedLink
                   href="/sign-out"

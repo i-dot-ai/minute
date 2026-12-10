@@ -29,6 +29,7 @@ from tests.utils import get_or_create_user, get_test_client
 
 MEMBER_EMAIL = "members-route-member@example.com"
 ROLELESS_EMAIL = "members-route-roleless@example.com"
+INACTIVE_EMAIL = "members-route-inactive@example.com"
 
 
 def _assign(membership: Membership, *role_names: RoleName) -> None:
@@ -50,6 +51,7 @@ async def org_fixture():
         caller = await get_or_create_user(session, get_user_info(None).email.lower())
         member = await get_or_create_user(session, MEMBER_EMAIL)
         roleless = await get_or_create_user(session, ROLELESS_EMAIL)
+        inactive = await get_or_create_user(session, INACTIVE_EMAIL)
 
         org_a = Organisation(name="Members Route Org A")
         org_b = Organisation(name="Members Route Org B")
@@ -63,7 +65,8 @@ async def org_fixture():
         caller_b = Membership(user_id=caller.id, org_id=org_b.id, is_active=True)
 
         member_c = Membership(user_id=member.id, org_id=org_c.id, is_active=True)
-        session.add_all([caller_a, member_a, roleless_a, caller_b, member_c])
+        inactive_a = Membership(user_id=inactive.id, org_id=org_a.id, is_active=False)
+        session.add_all([caller_a, member_a, roleless_a, caller_b, member_c, inactive_a])
         await session.flush()
 
         _assign(caller_a, RoleName.MEMBER, RoleName.PERMISSIONS_ADMIN)
@@ -99,8 +102,65 @@ async def test_members_route_allows_permissions_admin(org_fixture):
     assert body["org_id"] == str(org_fixture["org_a"])
     emails = {m["email"] for m in body["members"]}
     assert MEMBER_EMAIL in emails
+    # Inactive memberships are not returned by the paginated listing.
+    assert INACTIVE_EMAIL not in emails
     member_row = next(m for m in body["members"] if m["email"] == MEMBER_EMAIL)
     assert member_row["roles"] == [RoleName.MEMBER]
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_members_route_paginates(org_fixture):
+    """Page/page_size slice the active members; counts reflect the org total."""
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/organisations/{org_fixture['org_a']}/members?page_size=1&page=2")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total_count"] == 3
+        assert body["total_pages"] == 3
+        assert body["page"] == 2
+        assert body["page_size"] == 1
+        assert len(body["members"]) == 1
+        # Emails are ordered, so disjoint pages tile the member list without overlap.
+        page1 = (await ac.get(f"/organisations/{org_fixture['org_a']}/members?page_size=1&page=1")).json()
+        assert page1["members"][0]["email"] != body["members"][0]["email"]
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_members_route_filter_admins(org_fixture):
+    """filter_by=admins returns only members holding permissions_admin."""
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/organisations/{org_fixture['org_a']}/members?filter_by=admins")
+    assert resp.status_code == 200
+    body = resp.json()
+    emails = {m["email"] for m in body["members"]}
+    assert MEMBER_EMAIL not in emails
+    assert ROLELESS_EMAIL not in emails
+    assert all("permissions_admin" in m["roles"] for m in body["members"])
+    assert body["total_count"] == len(body["members"])
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_members_route_search(org_fixture):
+    """search filters by email substring, case-insensitively, and reports
+    where the term matched so the UI can highlight it."""
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/organisations/{org_fixture['org_a']}/members?search=ROLELESS")
+    assert resp.status_code == 200
+    body = resp.json()
+    emails = {m["email"] for m in body["members"]}
+    assert emails == {ROLELESS_EMAIL}
+    row = body["members"][0]
+    start = ROLELESS_EMAIL.lower().index("roleless")
+    assert row["email_match"] == {"start": start, "end": start + len("ROLELESS")}
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_members_route_search_no_match_span_without_search(org_fixture):
+    """Without a search param no highlight offsets are returned."""
+    async with get_test_client() as ac:
+        resp = await ac.get(f"/organisations/{org_fixture['org_a']}/members")
+    assert resp.status_code == 200
+    assert all(m["email_match"] is None for m in resp.json()["members"])
 
 
 @pytest.mark.asyncio(loop_scope="session")

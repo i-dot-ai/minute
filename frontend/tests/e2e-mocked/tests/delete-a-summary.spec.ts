@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test'
 test('deleting one of several summaries removes it and keeps the rest', async ({
   page,
 }) => {
-  await mockBackend(page, 'meeting-2')
+  await mockBackend(page, { scenario: 'meeting-2' })
   await routeMinutes(page, {
     transcriptionId: meeting2.id,
     minutes: meeting2Minutes,
@@ -49,7 +49,7 @@ test('deleting one of several summaries removes it and keeps the rest', async ({
 test('deleting the only summary leaves the meeting with no summary and option to make a new one', async ({
   page,
 }) => {
-  await mockBackend(page, 'meeting-1')
+  await mockBackend(page, { scenario: 'meeting-1' })
   await routeMinutes(page, {
     transcriptionId: meeting1.id,
     minutes: meeting1Minutes,

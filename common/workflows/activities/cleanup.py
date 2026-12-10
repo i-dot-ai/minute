@@ -9,7 +9,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio import activity
 
 from common.database.postgres_database import async_engine
-from common.database.postgres_models import JobStatus, MinuteVersion, Organisation, Recording, Transcription, User
+from common.database.postgres_models import (
+    JobStatus,
+    MinuteVersion,
+    Organisation,
+    QuestionAnswer,
+    Recording,
+    Transcription,
+    User,
+)
 from common.retention import retention_cutoff
 from common.services.storage_services import get_storage_service
 from common.settings import get_settings

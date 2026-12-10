@@ -10,7 +10,7 @@ from sqlmodel import col, func, or_, select
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited
+from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited, edit_resource_audited
 from backend.api.dependencies.authorization import authorize_resource
 from backend.api.repositories.audit import page_audit_log
 from backend.utils import temporal
@@ -504,20 +504,29 @@ async def save_transcription(
     logger.info("Saving transcription")
     # Use the transcription service to handle the save operation
     transcription_row = await session.get(Transcription, transcription_id)
-    transcription, _, _ = await authorize_resource(session, current_user.id, transcription_row, Action.EDIT)
+    transcription, ownership, basis = await authorize_resource(session, current_user.id, transcription_row, Action.EDIT)
     # The workflow writes the row (speakers, title) while it is processing, so an edit now
     # would race those writes.
     if transcription.status in (JobStatus.AWAITING_START, JobStatus.IN_PROGRESS):
         raise HTTPException(status_code=409, detail="Transcription cannot be edited while it is processing")
 
+    changed_fields: list[str] = []
     if transcription_data.title is not None:
         transcription.title = transcription_data.title
+        changed_fields.append("title")
     if transcription_data.dialogue_entries is not None:
         transcription.dialogue_entries = transcription_data.dialogue_entries
+        changed_fields.append("dialogue_entries")
     if transcription_data.meeting_datetime is not None:
         transcription.meeting_datetime = transcription_data.meeting_datetime
-    await session.commit()
-    await session.refresh(transcription)
+        changed_fields.append("meeting_datetime")
+
+    if changed_fields:
+        await edit_resource_audited(
+            session, current_user, transcription, ownership, basis, extra_metadata={"changed_fields": changed_fields}
+        )
+        await session.commit()
+        await session.refresh(transcription)
 
     return TranscriptionGetResponse(
         id=transcription.id,

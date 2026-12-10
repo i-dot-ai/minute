@@ -7,7 +7,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited
+from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited, edit_resource_audited
 from backend.api.dependencies.authorization import authorize_resource
 from backend.utils import temporal
 from common.audit import AuditEventType
@@ -208,7 +208,7 @@ async def create_minute_version(
 ) -> MinuteVersionResponse:
     query = select(Minute).where(Minute.id == minute_id).options(selectinload(Minute.transcription))
     minute = (await session.exec(query)).first()
-    await authorize_resource(session, user.id, minute, Action.EDIT)
+    minute, ownership, basis = await authorize_resource(session, user.id, minute, Action.EDIT)
     # An authenticated user CANNOT submit an AI edit for their own minute
     # while naming another user's minute version as the source.
     if request.ai_edit_instructions:
@@ -237,6 +237,9 @@ async def create_minute_version(
     # the column's onupdate never fires and the list ordering would miss the edit.
     minute.updated_datetime = datetime.now(tz=UTC)
     session.add(minute_version)
+    await edit_resource_audited(
+        session, user, minute, ownership, basis, extra_metadata={"content_source": str(request.content_source)}
+    )
     if request.ai_edit_instructions:
         await _start_edit(session, minute_version, request.ai_edit_instructions.source_id, minute, user.id)
     else:

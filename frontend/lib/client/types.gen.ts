@@ -107,6 +107,7 @@ export type AuditEventType =
   | 'exceptional_access_grant'
   | 'delete'
   | 'expiry'
+  | 'edit'
 
 /**
  * AuditLogEntry

@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
-from sqlmodel import col, delete, or_, select
+from sqlmodel import col, delete, or_, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from common.audit import AUDIT_DEDUP_WINDOW, AUDIT_GRANT_TTL, AuditEventType, record_audit_event
@@ -22,6 +22,7 @@ from common.authz import AccessBasis, RoleName
 from common.database.postgres_database import async_engine
 from common.database.postgres_models import (
     AuditLog,
+    JobStatus,
     Membership,
     Minute,
     Organisation,
@@ -441,6 +442,96 @@ async def test_surviving_content_is_not_flagged_deleted(audit_fixture):
     entry = resp.json()["items"][0]
     assert entry["transcription_title"] == "My meeting"
     assert entry["transcription_deleted"] is False
+
+
+async def _mark_completed(transcription_id: uuid.UUID) -> None:
+    """A fresh fixture transcription defaults to AWAITING_START (not editable);
+    mark it COMPLETED so PATCH edits are allowed past the processing guard."""
+    async with AsyncSession(async_engine) as session:
+        await session.exec(
+            update(Transcription).where(Transcription.id == transcription_id).values(status=JobStatus.COMPLETED)
+        )
+        await session.commit()
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_owner_edit_is_logged_with_changed_fields(audit_fixture):
+    """Editing own content logs an EDIT row listing the changed field names."""
+    tx_id = audit_fixture["own_transcription"]
+    await _mark_completed(tx_id)
+    async with get_test_client() as ac:
+        resp = await ac.patch(f"/transcriptions/{tx_id}", json={"title": "Renamed meeting"})
+    assert resp.status_code == 200
+
+    rows = [r for r in await _audit_rows(tx_id) if r.event_type == AuditEventType.EDIT]
+    assert len(rows) == 1
+    assert rows[0].resource_type == ResourceType.TRANSCRIPTION
+    assert rows[0].resource_id == tx_id
+    assert rows[0].event_metadata["access_basis"] == AccessBasis.OWN
+    assert rows[0].event_metadata["changed_fields"] == ["title"]
+    # The new title is both applied and snapshotted.
+    assert rows[0].event_metadata["transcription_title"] == "Renamed meeting"
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_edit_records_only_the_fields_that_changed(audit_fixture):
+    """changed_fields reflects exactly the fields present in the request."""
+    tx_id = audit_fixture["own_transcription"]
+    await _mark_completed(tx_id)
+    async with get_test_client() as ac:
+        resp = await ac.patch(
+            f"/transcriptions/{tx_id}",
+            json={"title": "Two fields", "meeting_datetime": "2026-01-02T03:04:00Z"},
+        )
+    assert resp.status_code == 200
+
+    rows = [r for r in await _audit_rows(tx_id) if r.event_type == AuditEventType.EDIT]
+    assert len(rows) == 1
+    assert set(rows[0].event_metadata["changed_fields"]) == {"title", "meeting_datetime"}
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_noop_edit_is_not_logged(audit_fixture):
+    """A PATCH that changes nothing is not audit-worthy."""
+    tx_id = audit_fixture["own_transcription"]
+    await _mark_completed(tx_id)
+    async with get_test_client() as ac:
+        resp = await ac.patch(f"/transcriptions/{tx_id}", json={})
+    assert resp.status_code == 200
+
+    rows = [r for r in await _audit_rows(tx_id) if r.event_type == AuditEventType.EDIT]
+    assert rows == []
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_edit_while_processing_is_rejected_and_not_logged(audit_fixture):
+    """A 409 (editing while the transcription is processing) logs nothing."""
+    tx_id = audit_fixture["own_transcription"]
+    # Default fixture status is AWAITING_START, which the route rejects with 409.
+    async with get_test_client() as ac:
+        resp = await ac.patch(f"/transcriptions/{tx_id}", json={"title": "Nope"})
+    assert resp.status_code == 409
+
+    rows = [r for r in await _audit_rows(tx_id) if r.event_type == AuditEventType.EDIT]
+    assert rows == []
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_minute_version_create_logs_edit_with_content_source(audit_fixture):
+    """Editing a summary (adding a manual version) logs an EDIT row against the
+    minute, noting the content source."""
+    async with get_test_client() as ac:
+        resp = await ac.post(
+            f"/minutes/{audit_fixture['own_minute']}/versions",
+            json={"html_content": "<p>edited</p>", "content_source": "manual_edit"},
+        )
+    assert resp.status_code == 200
+
+    rows = [r for r in await _audit_rows(audit_fixture["own_transcription"]) if r.event_type == AuditEventType.EDIT]
+    assert len(rows) == 1
+    assert rows[0].resource_type == ResourceType.MINUTE
+    assert rows[0].resource_id == audit_fixture["own_minute"]
+    assert rows[0].event_metadata["content_source"] == "manual_edit"
 
 
 @pytest.mark.asyncio(loop_scope="session")

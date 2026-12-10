@@ -29,6 +29,7 @@ class AuditEventType(StrEnum):
     EXCEPTIONAL_ACCESS_GRANT = "exceptional_access_grant"
     DELETE = "delete"
     EXPIRY = "expiry"
+    EDIT = "edit"
 
 
 async def record_audit_event(

@@ -104,17 +104,21 @@ async def _completed_transcription(session: AsyncSession, *, owner: User, org_id
 
 
 async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: User, own_tx: Transcription) -> None:
-    """Seed a spread of audit rows so the delete/expiry states are visible without
-    generating each event by hand.
+    """Seed a spread of audit rows so the delete/expiry/edit states are visible
+    without generating each event by hand.
 
     Rows are inserted directly (not via ``record_audit_event``) so timestamps can
     be staggered. ``actor=None`` is a system actor (retention expiry): no actor_email,
     and the UI renders "System" from the system access basis. A random grouping
     ``transcription_id`` with a ``snapshot_title`` mimics content that has since been
     deleted: the read path flags it ``transcription_deleted`` and the UI shows the
-    snapshotted title struck through; without a snapshot it falls back to "-".
+    snapshotted title struck through; without a snapshot it falls back to "-". Edit
+    rows group under the surviving ``own_tx`` so the live title shows.
     """
     now = datetime.now(UTC)
+    # own_tx's minute, so a summary edit can be logged against the minute (as
+    # create_minute_version does) while still grouping under the transcription.
+    own_minute_id = (await session.exec(select(Minute.id).where(Minute.transcription_id == own_tx.id))).first()
 
     def _row(
         *,
@@ -123,9 +127,17 @@ async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: U
         event_type: AuditEventType,
         access_basis: AccessBasis,
         snapshot_title: str | None = None,
+        on: Transcription | None = None,
+        resource_type: ResourceType = ResourceType.TRANSCRIPTION,
+        resource_id: uuid.UUID | None = None,
         extra_metadata: dict | None = None,
     ) -> AuditLog:
-        grouping_id = uuid.uuid4()  # since-deleted content: no live transcription resolves
+        # ``on`` groups the row under a surviving transcription (live title shows);
+        # left None it uses a random id, mimicking since-deleted content (the read
+        # path then flags it ``transcription_deleted``). ``resource_type``/
+        # ``resource_id`` default to the transcription; override for child-resource
+        # events (e.g. a summary edit logs against its minute).
+        grouping_id = on.id if on is not None else uuid.uuid4()
         metadata: dict = {"transcription_id": str(grouping_id), "access_basis": str(access_basis)}
         if actor is not None:
             metadata["actor_email"] = actor.email
@@ -136,8 +148,8 @@ async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: U
         return AuditLog(
             created_datetime=now - timedelta(minutes=minutes_ago),
             org_id=own_tx.org_id,
-            resource_type=ResourceType.TRANSCRIPTION,
-            resource_id=grouping_id,
+            resource_type=resource_type,
+            resource_id=resource_id if resource_id is not None else grouping_id,
             resource_owner_user_id=admin.id,
             actor_user_id=actor.id if actor is not None else None,
             event_type=event_type,
@@ -176,6 +188,37 @@ async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: U
             event_type=AuditEventType.EXPIRY,
             access_basis=AccessBasis.SYSTEM,
             snapshot_title="Q1 planning call (expired after retention window)",
+        ),
+        # EDIT: your own edit of your own (surviving) transcription. changed_fields
+        # drives the "Changed: title, transcript" secondary line in the Event cell.
+        _row(
+            actor=admin,
+            minutes_ago=12,
+            event_type=AuditEventType.EDIT,
+            access_basis=AccessBasis.OWN,
+            on=own_tx,
+            extra_metadata={"changed_fields": ["title", "dialogue_entries"]},
+        ),
+        # EDIT: an admin editing a colleague's content (ANY basis -> "(Admin)").
+        _row(
+            actor=colleague,
+            minutes_ago=130,
+            event_type=AuditEventType.EDIT,
+            access_basis=AccessBasis.ANY,
+            on=own_tx,
+            extra_metadata={"changed_fields": ["meeting_datetime"]},
+        ),
+        # EDIT: a summary edit (new minute version), logged against the MINUTE. No
+        # changed_fields (so no "Changed:" line); content_source notes manual vs AI.
+        _row(
+            actor=admin,
+            minutes_ago=20,
+            event_type=AuditEventType.EDIT,
+            access_basis=AccessBasis.OWN,
+            on=own_tx,
+            resource_type=ResourceType.MINUTE,
+            resource_id=own_minute_id,
+            extra_metadata={"content_source": "manual_edit"},
         ),
     ]
     session.add_all(rows)
@@ -262,8 +305,10 @@ async def main() -> None:
         print("  - Deleted: OWN (struck-through snapshot title) + ANY ('(Admin)') + a")
         print("    legacy row with no snapshot (falls back to '-').")
         print("  - Expired: a 'System' actor retention deletion (struck-through title).")
-        print("  Delete content live (your own, or a colleague's as a file-admin) to add")
-        print("  fresh 'Deleted' rows.")
+        print("  - Edited: OWN + ANY ('(Admin)') with a 'Changed: ...' line, plus a")
+        print("    summary edit (minute version) that shows just 'Edited'.")
+        print("  Edit or delete content live (your own, or a colleague's as a file-admin)")
+        print("  to add fresh rows.")
 
 
 if __name__ == "__main__":

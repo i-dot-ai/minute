@@ -27,12 +27,14 @@ class AuditEventType(StrEnum):
     VIEW = "view"
     EXPORT = "export"
     EXCEPTIONAL_ACCESS_GRANT = "exceptional_access_grant"
+    DELETE = "delete"
+    EXPIRY = "expiry"
 
 
 async def record_audit_event(
     session: AsyncSession,
     *,
-    actor: "User",
+    actor: "User | None",
     event_type: AuditEventType,
     access_basis: AccessBasis,
     org_id: UUID | None = None,
@@ -41,6 +43,7 @@ async def record_audit_event(
     resource_owner_user_id: UUID | None = None,
     metadata: dict[str, Any] | None = None,
     blocking: bool = True,
+    commit: bool = True,
 ) -> "AuditLog | None":
     """Write an audit log row.
 
@@ -48,22 +51,30 @@ async def record_audit_event(
     to avoid noise in the log.
 
     ``actor.email`` is snapshotted so the row stays readable if the user is
-    later renamed or deleted.
+    later renamed or deleted. ``actor`` may be ``None`` for machine-driven
+    events (e.g. retention expiry).
 
     If blocking=True, audit log write failure causes the caller to fail (to
     prevent actions without logging an audit event).
 
     If blocking=False, audit log write failure doesn't block the caller's
     action (best effort). Write failure still logged/DB TX rolled back.
+
+    If commit=True (default) the row is committed immediately.
+    If commit=False the row is only added+flushed into the caller's open
+    transaction & the caller is responsible for committing.
     """
     from common.database.postgres_models import AuditLog
+
+    actor_id = actor.id if actor is not None else None
+    actor_email = actor.email if actor is not None else None
 
     if event_type == AuditEventType.VIEW:
         existing = (
             await session.exec(
                 select(AuditLog)
                 .where(
-                    AuditLog.actor_user_id == actor.id,
+                    AuditLog.actor_user_id == actor_id,
                     col(AuditLog.event_type) == event_type,
                     col(AuditLog.resource_type) == resource_type,
                     AuditLog.resource_id == resource_id,
@@ -81,15 +92,18 @@ async def record_audit_event(
         resource_type=resource_type,
         resource_id=resource_id,
         resource_owner_user_id=resource_owner_user_id,
-        actor_user_id=actor.id,
+        actor_user_id=actor_id,
         event_type=event_type,
         event_metadata={
             **(metadata or {}),
-            "actor_email": actor.email,
+            **({"actor_email": actor_email} if actor_email is not None else {}),
             "access_basis": str(access_basis),
         },
     )
     session.add(entry)
+    if not commit:
+        await session.flush()
+        return entry
     try:
         await session.commit()
     except Exception:
@@ -101,6 +115,35 @@ async def record_audit_event(
         return None
     await session.refresh(entry)
     return entry
+
+
+async def log_and_delete(
+    session: AsyncSession,
+    resource: Any,
+    *,
+    actor: "User | None",
+    event_type: AuditEventType,
+    access_basis: AccessBasis,
+    org_id: UUID | None = None,
+    resource_type: "ResourceType | None" = None,
+    resource_id: UUID | None = None,
+    resource_owner_user_id: UUID | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    """Stage an audit event and delete ``resource`` in a transaction."""
+    await record_audit_event(
+        session,
+        actor=actor,
+        event_type=event_type,
+        access_basis=access_basis,
+        org_id=org_id,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        resource_owner_user_id=resource_owner_user_id,
+        metadata=metadata,
+        commit=False,
+    )
+    await session.delete(resource)
 
 
 async def active_access_grant(

@@ -9,17 +9,25 @@ Creates:
 each transcription COMPLETED with dialogue + one minute version so the UI
 renders fully.
 
+It also seeds a spread of audit-log rows so the three audit views are populated
+without having to generate every event by hand - covering the delete and expiry
+(retention) event types across their render states (own vs admin vs system
+actor; title snapshotted for deleted content vs a legacy row with no snapshot).
+
 Run:  POSTGRES_HOST=localhost .venv/bin/python -m scripts.seed_audit_demo
-Idempotent: clears any prior demo rows first.
+Idempotent: clears any prior demo rows (and seeded audit rows) first.
 """
 
 import asyncio
 import os
+import uuid
+from datetime import UTC, datetime, timedelta
 
-from sqlmodel import delete, select
+from sqlmodel import col, delete, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from common.authz import RoleName
+from common.audit import AuditEventType
+from common.authz import AccessBasis, RoleName
 from common.database.postgres_database import async_engine
 from common.database.postgres_models import (
     AuditLog,
@@ -29,6 +37,7 @@ from common.database.postgres_models import (
     Minute,
     MinuteVersion,
     Organisation,
+    ResourceType,
     Transcription,
     User,
 )
@@ -94,6 +103,85 @@ async def _completed_transcription(session: AsyncSession, *, owner: User, org_id
     return tx
 
 
+async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: User, own_tx: Transcription) -> None:
+    """Seed a spread of audit rows so the delete/expiry states are visible without
+    generating each event by hand.
+
+    Rows are inserted directly (not via ``record_audit_event``) so timestamps can
+    be staggered. ``actor=None`` is a system actor (retention expiry): no actor_email,
+    and the UI renders "System" from the system access basis. A random grouping
+    ``transcription_id`` with a ``snapshot_title`` mimics content that has since been
+    deleted: the read path flags it ``transcription_deleted`` and the UI shows the
+    snapshotted title struck through; without a snapshot it falls back to "-".
+    """
+    now = datetime.now(UTC)
+
+    def _row(
+        *,
+        actor: User | None,
+        minutes_ago: int,
+        event_type: AuditEventType,
+        access_basis: AccessBasis,
+        snapshot_title: str | None = None,
+        extra_metadata: dict | None = None,
+    ) -> AuditLog:
+        grouping_id = uuid.uuid4()  # since-deleted content: no live transcription resolves
+        metadata: dict = {"transcription_id": str(grouping_id), "access_basis": str(access_basis)}
+        if actor is not None:
+            metadata["actor_email"] = actor.email
+        if snapshot_title is not None:
+            metadata["transcription_title"] = snapshot_title
+        if extra_metadata:
+            metadata.update(extra_metadata)
+        return AuditLog(
+            created_datetime=now - timedelta(minutes=minutes_ago),
+            org_id=own_tx.org_id,
+            resource_type=ResourceType.TRANSCRIPTION,
+            resource_id=grouping_id,
+            resource_owner_user_id=admin.id,
+            actor_user_id=actor.id if actor is not None else None,
+            event_type=event_type,
+            event_metadata=metadata,
+        )
+
+    rows = [
+        # DELETE: you delete your own content (OWN basis, no "(Admin)"); title
+        # snapshotted so the "Meeting" column shows it struck through once gone.
+        _row(
+            actor=admin,
+            minutes_ago=8,
+            event_type=AuditEventType.DELETE,
+            access_basis=AccessBasis.OWN,
+            snapshot_title="Draft agenda (deleted by me)",
+        ),
+        # DELETE: an admin deleting a colleague's content (ANY basis -> "(Admin)").
+        _row(
+            actor=colleague,
+            minutes_ago=45,
+            event_type=AuditEventType.DELETE,
+            access_basis=AccessBasis.ANY,
+            snapshot_title="Colleague's superseded notes (deleted by an admin)",
+        ),
+        # DELETE: a legacy row with no title snapshot - "Meeting" falls back to "-".
+        _row(
+            actor=admin,
+            minutes_ago=400,
+            event_type=AuditEventType.DELETE,
+            access_basis=AccessBasis.OWN,
+        ),
+        # EXPIRY: system-driven retention deletion ("System" actor, no email).
+        _row(
+            actor=None,
+            minutes_ago=600,
+            event_type=AuditEventType.EXPIRY,
+            access_basis=AccessBasis.SYSTEM,
+            snapshot_title="Q1 planning call (expired after retention window)",
+        ),
+    ]
+    session.add_all(rows)
+    await session.flush()
+
+
 async def main() -> None:
     async with AsyncSession(async_engine, expire_on_commit=False) as session:
         admin = await _get_or_create_user(session, ADMIN_EMAIL)
@@ -133,10 +221,24 @@ async def main() -> None:
         )
         session.add(Membership(user_id=colleague.id, org_id=org.id, is_active=True, roles=[RoleName.MEMBER]))
 
+        # Also clear any prior seeded audit rows by actor/owner. The delete/expiry
+        # rows carry a random grouping id and point at content that never existed,
+        # so the transcription_id sweep above can't reach them.
+        await session.exec(
+            delete(AuditLog).where(
+                or_(
+                    col(AuditLog.actor_user_id).in_([admin.id, colleague.id]),
+                    col(AuditLog.resource_owner_user_id).in_([admin.id, colleague.id]),
+                )
+            )
+        )
+        await session.flush()
+
         own_tx = await _completed_transcription(session, owner=admin, org_id=org.id, title="My 1:1 notes (owned by me)")
         others_tx = await _completed_transcription(
             session, owner=colleague, org_id=org.id, title="Alex's budget review (owned by colleague)"
         )
+        await _seed_audit_events(session, admin=admin, colleague=colleague, own_tx=own_tx)
         await session.commit()
 
         print("Seeded audit demo:")
@@ -155,6 +257,13 @@ async def main() -> None:
         print(f"                              /transcriptions/{others_tx.id}/audit-log")
         print(f"  4. Org-wide audit log:      /organisations/{org.id}/audit-log")
         print("     -> every audit-worthy event across the org (file-admin only)")
+        print()
+        print("Seeded audit rows (visible in the org + your activity logs):")
+        print("  - Deleted: OWN (struck-through snapshot title) + ANY ('(Admin)') + a")
+        print("    legacy row with no snapshot (falls back to '-').")
+        print("  - Expired: a 'System' actor retention deletion (struck-through title).")
+        print("  Delete content live (your own, or a colleague's as a file-admin) to add")
+        print("  fresh 'Deleted' rows.")
 
 
 if __name__ == "__main__":

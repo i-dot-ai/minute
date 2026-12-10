@@ -9,7 +9,7 @@ export type ClientOptions = {
  *
  * How an actor was authorised for an action.
  */
-export type AccessBasis = 'own' | 'any'
+export type AccessBasis = 'own' | 'any' | 'system'
 
 /**
  * AddOrgMemberRequest
@@ -101,7 +101,12 @@ export type AuditAccessScope = {
 /**
  * AuditEventType
  */
-export type AuditEventType = 'view' | 'export' | 'exceptional_access_grant'
+export type AuditEventType =
+  | 'view'
+  | 'export'
+  | 'exceptional_access_grant'
+  | 'delete'
+  | 'expiry'
 
 /**
  * AuditLogEntry
@@ -125,6 +130,10 @@ export type AuditLogEntry = {
    * Actor User Id
    */
   actor_user_id?: string | null
+  /**
+   * Actor Display Name
+   */
+  actor_display_name?: string | null
   event_type: AuditEventType
   resource_type?: ResourceType | null
   /**
@@ -142,13 +151,13 @@ export type AuditLogEntry = {
     [key: string]: unknown
   }
   /**
-   * Actor Display Name
-   */
-  actor_display_name?: string | null
-  /**
    * Transcription Title
    */
   transcription_title?: string | null
+  /**
+   * Transcription Deleted
+   */
+  transcription_deleted?: boolean
   /**
    * Actor Email
    *
@@ -694,19 +703,13 @@ export type OrgUpdateRequest = {
 }
 
 /**
- * PaginatedOrgMembersResponse
- *
- * Paginated response for an org's active members.
+ * PaginatedAuditLogResponse
  */
-export type PaginatedOrgMembersResponse = {
+export type PaginatedAuditLogResponse = {
   /**
-   * Org Id
+   * Items
    */
-  org_id: string
-  /**
-   * Members
-   */
-  members: Array<OrgMember>
+  items: Array<AuditLogEntry>
   /**
    * Total Count
    */
@@ -726,13 +729,19 @@ export type PaginatedOrgMembersResponse = {
 }
 
 /**
- * PaginatedAuditLogResponse
+ * PaginatedOrgMembersResponse
+ *
+ * Paginated response for an org's active members.
  */
-export type PaginatedAuditLogResponse = {
+export type PaginatedOrgMembersResponse = {
   /**
-   * Items
+   * Org Id
    */
-  items: Array<AuditLogEntry>
+  org_id: string
+  /**
+   * Members
+   */
+  members: Array<OrgMember>
   /**
    * Total Count
    */
@@ -917,6 +926,8 @@ export type ResourceType =
   | 'recording'
   | 'minute'
   | 'minute_version'
+  | 'organisation'
+  | 'membership'
 
 /**
  * RoleName
@@ -1639,6 +1650,10 @@ export type AuditLogEntryWritable = {
    * Actor User Id
    */
   actor_user_id?: string | null
+  /**
+   * Actor Display Name
+   */
+  actor_display_name?: string | null
   event_type: AuditEventType
   resource_type?: ResourceType | null
   /**
@@ -1655,6 +1670,14 @@ export type AuditLogEntryWritable = {
   metadata?: {
     [key: string]: unknown
   }
+  /**
+   * Transcription Title
+   */
+  transcription_title?: string | null
+  /**
+   * Transcription Deleted
+   */
+  transcription_deleted?: boolean
 }
 
 /**

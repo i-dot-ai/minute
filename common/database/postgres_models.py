@@ -169,7 +169,11 @@ class Transcription(BaseTableMixin, table=True):
 AUDITABLE_RESOURCES: tuple[type[SQLModel], ...] = (Transcription, Recording, Minute, MinuteVersion)
 ResourceType = StrEnum(
     "ResourceType",
-    {model.__tablename__.upper(): model.__tablename__ for model in AUDITABLE_RESOURCES},
+    {
+        **{model.__tablename__.upper(): model.__tablename__ for model in AUDITABLE_RESOURCES},
+        "ORGANISATION": "organisation",
+        "MEMBERSHIP": "membership",
+    },
 )
 
 

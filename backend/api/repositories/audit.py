@@ -15,8 +15,13 @@ def audit_entry_from_row(
     *,
     actor_display_name: str | None = None,
     transcription_title: str | None = None,
+    transcription_exists: bool = False,
 ) -> AuditLogEntry:
     """Map an ``AuditLog`` row to its API representation."""
+    metadata = row.event_metadata
+    snapshot_title = metadata.get("transcription_title")
+    title = transcription_title if transcription_title is not None else snapshot_title
+    transcription_deleted = bool(metadata.get("transcription_id")) and not transcription_exists
     return AuditLogEntry(
         id=row.id,
         created_datetime=row.created_datetime,
@@ -26,9 +31,10 @@ def audit_entry_from_row(
         resource_type=row.resource_type,
         resource_id=row.resource_id,
         resource_owner_user_id=row.resource_owner_user_id,
-        metadata=row.event_metadata,
+        metadata=metadata,
         actor_display_name=actor_display_name,
-        transcription_title=transcription_title,
+        transcription_title=title if isinstance(title, str) else None,
+        transcription_deleted=transcription_deleted,
     )
 
 
@@ -46,7 +52,7 @@ async def page_audit_log(session: AsyncSession, predicate, page: int, page_size:
 
     rows = (
         await session.exec(
-            select(AuditLog, User.display_name, Transcription.title)
+            select(AuditLog, User.display_name, Transcription.title, Transcription.id)
             .outerjoin(User, col(User.id) == AuditLog.actor_user_id)
             .outerjoin(
                 Transcription,
@@ -60,7 +66,12 @@ async def page_audit_log(session: AsyncSession, predicate, page: int, page_size:
     ).all()
 
     items = [
-        audit_entry_from_row(row, actor_display_name=display_name, transcription_title=title)
-        for row, display_name, title in rows
+        audit_entry_from_row(
+            row,
+            actor_display_name=display_name,
+            transcription_title=title,
+            transcription_exists=transcription_id is not None,
+        )
+        for row, display_name, title, transcription_id in rows
     ]
     return paginate(items, total_count, page, page_size)

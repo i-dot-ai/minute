@@ -34,6 +34,43 @@ const entries: AuditLogEntry[] = [
     access_basis: 'own',
     reason: null,
   },
+  {
+    id: 'audit-3',
+    created_datetime: '2026-12-05T11:00:00Z',
+    event_type: 'delete',
+    resource_type: 'transcription',
+    actor_user_id: 'user-self',
+    actor_display_name: 'Me Myself',
+    transcription_title: 'Deleted Budget Review',
+    transcription_deleted: true,
+    metadata: {
+      transcription_id: 'gone-tx',
+      transcription_title: 'Deleted Budget Review',
+    },
+    actor_email: 'me@department.gov.uk',
+    access_basis: 'own',
+    reason: null,
+  },
+  {
+    id: 'audit-4',
+    created_datetime: '2026-12-04T23:00:00Z',
+    event_type: 'expiry',
+    resource_type: 'transcription',
+    // System-driven retention expiry: no human actor, access_basis 'system'.
+    actor_user_id: null,
+    actor_display_name: null,
+    transcription_title: 'Old Planning Meeting',
+    transcription_deleted: true,
+    metadata: {
+      transcription_id: 'expired-tx',
+      transcription_title: 'Old Planning Meeting',
+      actor_email: null,
+      access_basis: 'system',
+    },
+    actor_email: null,
+    access_basis: 'system',
+    reason: null,
+  },
 ]
 
 function routeAuditLog(page: Page, response: PaginatedAuditLogResponse) {
@@ -98,9 +135,49 @@ test('a user with no display name falls back to their email as the name', async 
   page,
 }) => {
   await page.goto('/users/me/audit-log')
-  // Row 2 has no display_name, so the email becomes the name (title) line - and
-  // only that line, since it isn't repeated as a subtitle beneath itself.
-  await expect(page.getByText('me@department.gov.uk')).toHaveCount(1)
+  // Row 2 has no display_name, so the email is the name (title) line - and only
+  // that line, since the email isn't repeated as a subtitle beneath itself.
+  // Row 3 (the delete) has a display name, so the email shows once as its
+  // subtitle. Two rows, one email each.
+  await expect(page.getByText('me@department.gov.uk')).toHaveCount(2)
+})
+
+test('a delete event renders as "Deleted" with the snapshotted meeting title struck through', async ({
+  page,
+}) => {
+  await page.goto('/users/me/audit-log')
+
+  // The event verb maps to a friendly label.
+  await expect(
+    page.getByRole('cell', { name: 'Deleted', exact: true })
+  ).toBeVisible()
+
+  // The Meeting column still shows the title (from the write-time snapshot),
+  // but struck through because the content no longer exists.
+  const deletedTitle = page.getByText('Deleted Budget Review')
+  await expect(deletedTitle).toBeVisible()
+  await expect(deletedTitle).toHaveClass(/line-through/)
+})
+
+test('a system expiry event renders as "Expired" by "System" with the title struck through', async ({
+  page,
+}) => {
+  await page.goto('/users/me/audit-log')
+
+  // The retention-expiry verb maps to a friendly label.
+  await expect(
+    page.getByRole('cell', { name: 'Expired', exact: true })
+  ).toBeVisible()
+
+  // System-driven events show a single "System" actor (no email line).
+  await expect(
+    page.getByRole('cell', { name: 'System', exact: true })
+  ).toBeVisible()
+
+  // The expired content is gone, so its snapshotted title is struck through.
+  const expiredTitle = page.getByText('Old Planning Meeting')
+  await expect(expiredTitle).toBeVisible()
+  await expect(expiredTitle).toHaveClass(/line-through/)
 })
 
 test('long content is truncated with the full value kept in a title tooltip', async ({

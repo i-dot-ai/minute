@@ -10,7 +10,8 @@ from sqlmodel import col, func, or_, select
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource, authorize_resource_audited
+from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited
+from backend.api.dependencies.authorization import authorize_resource
 from backend.api.repositories.audit import page_audit_log
 from backend.utils import temporal
 from backend.utils.semantic_search import embed_query, related_keywords
@@ -535,12 +536,12 @@ async def save_transcription(
 @transcriptions_router.delete("/transcriptions/{transcription_id}", status_code=204)
 async def delete_transcription(transcription_id: uuid.UUID, session: SQLSessionDep, current_user: UserDep):
     """Delete a specific transcription by ID."""
-    # First check if the transcription exists and the caller may delete it
+    # Authorize, then log + delete atomically in one transaction.
     transcription_row = await session.get(Transcription, transcription_id)
-    transcription, _, _ = await authorize_resource(session, current_user.id, transcription_row, Action.DELETE)
-
-    # Delete the transcription
-    await session.delete(transcription)
+    transcription, ownership, basis = await authorize_resource(
+        session, current_user.id, transcription_row, Action.DELETE
+    )
+    await delete_resource_audited(session, current_user, transcription, ownership, basis)
     await session.commit()
 
 

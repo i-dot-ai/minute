@@ -37,6 +37,7 @@ class AccessBasis(StrEnum):
 
     OWN = "own"
     ANY = "any"
+    SYSTEM = "system"
 
 
 ROLE_PERMISSIONS: dict[RoleName, frozenset[Permission]] = {

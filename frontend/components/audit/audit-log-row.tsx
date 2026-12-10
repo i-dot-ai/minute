@@ -4,7 +4,7 @@ import {
   ResourceType,
 } from '@/lib/client/types.gen'
 
-const RESOURCE_TYPE_LABELS: Record<ResourceType, string> = {
+const RESOURCE_TYPE_LABELS: Partial<Record<ResourceType, string>> = {
   transcription: 'Meeting',
   recording: 'Recording',
   minute: 'Summary',
@@ -15,10 +15,12 @@ const EVENT_TYPE_VERBS: Record<AuditEventType, string> = {
   view: 'Viewed',
   export: 'Exported',
   exceptional_access_grant: 'Access granted',
+  delete: 'Deleted',
+  expiry: 'Expired',
 }
 
 function resourceLabel(resourceType: ResourceType | null | undefined): string {
-  return resourceType ? RESOURCE_TYPE_LABELS[resourceType] : '—'
+  return (resourceType && RESOURCE_TYPE_LABELS[resourceType]) || '—'
 }
 
 function eventVerb(eventType: AuditEventType): string {
@@ -41,10 +43,13 @@ function shortDateTime(value: string): string {
 }
 
 function actorDetails(entry: AuditLogEntry) {
+  if (entry.access_basis === 'system') {
+    return { name: 'System', email: null }
+  }
   const base = entry.actor_display_name ?? entry.actor_email ?? '—'
   const name = entry.access_basis === 'any' ? `${base} (Admin)` : base
   const email = entry.actor_display_name ? entry.actor_email : null
-  return { name, email: email }
+  return { name, email }
 }
 
 export function AuditLogRow({
@@ -96,7 +101,11 @@ export function AuditLogRow({
           className="govuk-table__cell truncate align-top"
           title={meetingLabel(entry)}
         >
-          {meetingLabel(entry)}
+          <span
+            className={entry.transcription_deleted ? 'line-through' : undefined}
+          >
+            {meetingLabel(entry)}
+          </span>
         </td>
       )}
     </tr>

@@ -7,7 +7,8 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource, authorize_resource_audited
+from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited
+from backend.api.dependencies.authorization import authorize_resource
 from backend.utils import temporal
 from common.audit import AuditEventType
 from common.authz import Action
@@ -166,9 +167,8 @@ async def delete_minute(minute_id: uuid.UUID, session: SQLSessionDep, user: User
     minute = (await session.exec(query)).first()
     if not minute:
         raise HTTPException(404, "Not found")
-    await authorize_resource(session, user.id, minute, Action.DELETE)
-
-    await session.delete(minute)
+    minute, ownership, basis = await authorize_resource(session, user.id, minute, Action.DELETE)
+    await delete_resource_audited(session, user, minute, ownership, basis)
     await session.commit()
 
 
@@ -280,7 +280,6 @@ async def delete_minute_version(minute_version_id: uuid.UUID, session: SQLSessio
     minute_version = (await session.exec(query)).first()
     if not minute_version or not minute_version.minute.transcription.user_id:
         raise HTTPException(404, "Not found")
-    await authorize_resource(session, user.id, minute_version, Action.DELETE)
-
-    await session.delete(minute_version)
+    minute_version, ownership, basis = await authorize_resource(session, user.id, minute_version, Action.DELETE)
+    await delete_resource_audited(session, user, minute_version, ownership, basis)
     await session.commit()

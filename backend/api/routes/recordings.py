@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from sqlmodel import col, select
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.authorization import authorize_resource_audited
+from backend.api.dependencies.audit import authorize_resource_audited
 from backend.utils.get_file_s3_key import get_file_s3_key
 from common.audit import AuditEventType
 from common.authz import Action, user_has_permission

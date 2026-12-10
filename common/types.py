@@ -103,6 +103,7 @@ class AuditLogEntry(BaseModel):
     resource_owner_user_id: uuid.UUID | None = None
     metadata: dict = Field(default_factory=dict)
     transcription_title: str | None = None
+    transcription_deleted: bool = False
 
     @computed_field  # type: ignore[prop-decorator]
     @property

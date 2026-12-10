@@ -8,8 +8,18 @@ from sqlmodel import and_, col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio import activity
 
+from common.audit import AuditEventType, log_and_delete
+from common.authz import AccessBasis
 from common.database.postgres_database import async_engine
-from common.database.postgres_models import JobStatus, MinuteVersion, Organisation, Recording, Transcription, User
+from common.database.postgres_models import (
+    JobStatus,
+    MinuteVersion,
+    Organisation,
+    Recording,
+    ResourceType,
+    Transcription,
+    User,
+)
 from common.retention import retention_cutoff
 from common.services.storage_services import get_storage_service
 from common.settings import get_settings
@@ -65,7 +75,21 @@ async def cleanup_old_records() -> None:
         transcriptions = (await session.exec(statement)).all()
         logger.info("Deleting %d transcriptions.", len(transcriptions))
         for transcription in transcriptions:
-            await session.delete(transcription)
+            await log_and_delete(
+                session,
+                transcription,
+                actor=None,
+                event_type=AuditEventType.EXPIRY,
+                access_basis=AccessBasis.SYSTEM,
+                org_id=transcription.org_id,
+                resource_type=ResourceType.TRANSCRIPTION,
+                resource_id=transcription.id,
+                resource_owner_user_id=transcription.user_id,
+                metadata={
+                    "transcription_id": str(transcription.id),
+                    "transcription_title": transcription.title,
+                },
+            )
         await session.commit()
 
 

@@ -22,10 +22,13 @@ from common.database.postgres_models import (
     JobStatus,
     Minute,
     MinuteVersion,
+    Organisation,
     Recording,
     Transcription,
+    User,
     UserTemplate,
 )
+from common.retention import retention_cutoff
 from common.services.storage_services import get_storage_service
 from common.settings import get_settings, get_structured_logger
 from common.types import (
@@ -56,13 +59,13 @@ logger = get_structured_logger()
 SEARCH_BATCH_SIZE = 50
 
 
-def _next_cleanup_cutoff(retention_days: int) -> datetime:
+def _next_cleanup_run() -> datetime:
     """Records created before this instant get deleted at the next cleanup run (23:00 UTC daily)."""
     now = datetime.now(UTC)
     next_run = now.replace(hour=23, minute=0, second=0, microsecond=0)
     if next_run <= now:
         next_run += timedelta(days=1)
-    return next_run - timedelta(days=retention_days)
+    return next_run.replace(tzinfo=None)
 
 
 async def _check_retry_workflow(transcription_id: uuid.UUID) -> None:
@@ -87,18 +90,12 @@ async def list_transcriptions(
 
     offset = (page - 1) * page_size
 
-    expiry_cutoff = (
-        _next_cleanup_cutoff(current_user.data_retention_days) if current_user.data_retention_days is not None else None
-    )
-
-    # Retention disabled but caller wants only-expiring -> nothing qualifies.
-    if filter_by == TranscriptionListFilter.EXPIRING_SOON and expiry_cutoff is None:
-        return PaginatedTranscriptionsResponse(items=[], total_count=0, page=page, page_size=page_size, total_pages=1)
+    expiring_expr = Transcription.created_datetime < retention_cutoff(as_of=_next_cleanup_run())
 
     actor_permissions = await query_actor_permissions(session, current_user)
     filters = [visible_transcriptions_filter(actor_permissions)]
-    if filter_by == TranscriptionListFilter.EXPIRING_SOON:  # expiry_cutoff is not None here
-        filters.append(Transcription.created_datetime < expiry_cutoff)
+    if filter_by == TranscriptionListFilter.EXPIRING_SOON:
+        filters.append(expiring_expr)
     elif filter_by == TranscriptionListFilter.FAILED:
         filters.append(Transcription.status == JobStatus.FAILED)
 
@@ -116,9 +113,16 @@ async def list_transcriptions(
             )
         )
 
-    count_statement = select(func.count(col(Transcription.id))).where(*filters)
+    count_statement = (
+        select(func.count(col(Transcription.id)))
+        .join(User, User.id == Transcription.user_id, isouter=True)
+        .join(Organisation, Organisation.id == Transcription.org_id, isouter=True)
+        .where(*filters)
+    )
     statement = (
-        select(Transcription)
+        select(Transcription, expiring_expr.label("expiring"))
+        .join(User, User.id == Transcription.user_id, isouter=True)
+        .join(Organisation, Organisation.id == Transcription.org_id, isouter=True)
         .where(*filters)
         .order_by(col(Transcription.created_datetime).desc())
         .offset(offset)
@@ -128,7 +132,7 @@ async def list_transcriptions(
     count_result = await session.exec(count_statement)
     total_count = count_result.one()
     result = await session.exec(statement)
-    transcriptions = result.all()
+    rows = result.all()
 
     items = [
         TranscriptionMetadata(
@@ -138,11 +142,11 @@ async def list_transcriptions(
             title=t.title,
             text=t.dialogue_entries[0]["text"][:100] if t.dialogue_entries else "",
             status=t.status,
-            expiring=expiry_cutoff is not None and t.created_datetime < expiry_cutoff,
+            expiring=bool(expiring),
             no_speech_detected=t.no_speech_detected,
             org_id=t.org_id,
         )
-        for t in transcriptions
+        for t, expiring in rows
     ]
 
     total_pages = math.ceil(total_count / page_size) or 1
@@ -183,22 +187,19 @@ async def search_transcriptions(  # noqa: C901, PLR0912, PLR0915 # Keep both sea
     if not patterns:
         raise HTTPException(422, detail="Search must contain at least one keyword")
 
-    expiry_cutoff = (
-        _next_cleanup_cutoff(current_user.data_retention_days) if current_user.data_retention_days is not None else None
-    )
+    next_run = _next_cleanup_run()
+    expiring_expr = Transcription.created_datetime < retention_cutoff(as_of=next_run)
     actor_permissions = await query_actor_permissions(session, current_user)
     filters = [visible_transcriptions_filter(actor_permissions)]
     if filter_by == TranscriptionListFilter.EXPIRING_SOON:
-        if expiry_cutoff is None:
-            return PaginatedTranscriptionSearchResponse(
-                items=[], total_count=0, page=page, page_size=page_size, total_pages=1
-            )
-        filters.append(Transcription.created_datetime < expiry_cutoff)
+        filters.append(expiring_expr)
     elif filter_by == TranscriptionListFilter.FAILED:
         filters.append(Transcription.status == JobStatus.FAILED)
 
     statement = (
         select(Transcription)
+        .join(User, User.id == Transcription.user_id)
+        .join(Organisation, Organisation.id == Transcription.org_id, isouter=True)
         .where(*filters)
         .order_by(col(Transcription.created_datetime).desc(), col(Transcription.id).desc())
     )
@@ -230,6 +231,8 @@ async def search_transcriptions(  # noqa: C901, PLR0912, PLR0915 # Keep both sea
         # shortcut: embed per request; persist vectors only when measured fallback latency warrants it.
         keyword_statement = (
             select(Transcription.id, Transcription.search_keywords)
+            .join(User, User.id == Transcription.user_id)
+            .join(Organisation, Organisation.id == Transcription.org_id, isouter=True)
             .where(
                 *filters,
                 Transcription.status == JobStatus.COMPLETED,
@@ -254,8 +257,22 @@ async def search_transcriptions(  # noqa: C901, PLR0912, PLR0915 # Keep both sea
     expanded_search = bool(ranked_ids) and query_vector is not None
     page_ids = ranked_ids[result_offset : result_offset + page_size]
     page_order = {transcription_id: index for index, transcription_id in enumerate(page_ids)}
-    page_statement = statement.where(col(Transcription.id).in_(page_ids)).execution_options(populate_existing=True)
-    page_transcriptions = (await session.exec(page_statement)).all() if page_ids else []
+    page_statement = (
+        select(Transcription, expiring_expr.label("expiring"))
+        .join(User, User.id == Transcription.user_id)
+        .join(Organisation, Organisation.id == Transcription.org_id, isouter=True)
+        .where(*filters, col(Transcription.id).in_(page_ids))
+        .execution_options(populate_existing=True)
+    )
+    if TranscriptionSearchSource.SUMMARY in sources:
+        page_statement = page_statement.options(
+            selectinload(Transcription.minutes).selectinload(
+                Minute.minute_versions.and_(MinuteVersion.status == JobStatus.COMPLETED)
+            )
+        )
+    page_rows = (await session.exec(page_statement)).all() if page_ids else []
+    expiring_by_id = {t.id: expiring for t, expiring in page_rows}
+    page_transcriptions = [t for t, _ in page_rows]
     items = []
     for transcription in sorted(page_transcriptions, key=lambda transcription: page_order[transcription.id]):
         if expanded_search:
@@ -281,7 +298,7 @@ async def search_transcriptions(  # noqa: C901, PLR0912, PLR0915 # Keep both sea
                 meeting_datetime=transcription.meeting_datetime,
                 status=transcription.status,
                 text=transcription.dialogue_entries[0]["text"][:100] if transcription.dialogue_entries else "",
-                expiring=expiry_cutoff is not None and transcription.created_datetime < expiry_cutoff,
+                expiring=bool(expiring_by_id.get(transcription.id)),
                 no_speech_detected=transcription.no_speech_detected,
                 matches=matches,
                 matches_truncated=truncated,

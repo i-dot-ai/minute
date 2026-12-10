@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import StrEnum, auto
-from typing import TypedDict
+from typing import Optional, TypedDict
 from uuid import UUID, uuid4
 
 from sqlalchemy import TIMESTAMP, Column, Index, Text, UniqueConstraint, text
@@ -148,6 +148,7 @@ class Transcription(BaseTableMixin, table=True):
     user: User | None = Relationship(back_populates="transcriptions")
     user_id: UUID | None = Field(default=None, foreign_key="user.id")
     org_id: UUID | None = Field(default=None, foreign_key="organisation.id", ondelete="SET NULL")
+    organisation: Optional["Organisation"] = Relationship(back_populates="transcriptions")
     minutes: list[Minute] = Relationship(
         back_populates="transcription",
         cascade_delete=True,
@@ -216,6 +217,7 @@ class Organisation(BaseTableMixin, table=True):
     data_retention_days: int | None = Field(default=None)
 
     memberships: list["Membership"] = Relationship(back_populates="organisation")
+    transcriptions: list["Transcription"] = Relationship(back_populates="organisation")
 
 
 class Membership(BaseTableMixin, table=True):

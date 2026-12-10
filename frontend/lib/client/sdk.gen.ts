@@ -274,27 +274,6 @@ export const searchTranscriptionsTranscriptionsSearchGet = <
   >({ url: '/transcriptions/search', ...options })
 
 /**
- * Create Recording
- */
-export const createRecordingRecordingsPost = <
-  ThrowOnError extends boolean = false,
->(
-  options: Options<CreateRecordingRecordingsPostData, ThrowOnError>
-) =>
-  (options.client ?? client).post<
-    CreateRecordingRecordingsPostResponses,
-    CreateRecordingRecordingsPostErrors,
-    ThrowOnError
-  >({
-    url: '/recordings',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  })
-
-/**
  * Retry Transcription
  *
  * Re-run a failed transcription in place, reusing the existing recording and id.
@@ -377,6 +356,27 @@ export const saveTranscriptionTranscriptionsTranscriptionIdPatch = <
     ThrowOnError
   >({
     url: '/transcriptions/{transcription_id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Create Recording
+ */
+export const createRecordingRecordingsPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<CreateRecordingRecordingsPostData, ThrowOnError>
+) =>
+  (options.client ?? client).post<
+    CreateRecordingRecordingsPostResponses,
+    CreateRecordingRecordingsPostErrors,
+    ThrowOnError
+  >({
+    url: '/recordings',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -911,7 +911,7 @@ export const getOrgOrganisationsOrgIdGet = <
 /**
  * Update Org
  *
- * Update an organisation.
+ * Update an organisation. Only fields present in the request are applied.
  */
 export const updateOrgOrganisationsOrgIdPatch = <
   ThrowOnError extends boolean = false,

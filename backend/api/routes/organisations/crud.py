@@ -31,7 +31,7 @@ _CREATOR_ROLES = [RoleName.MEMBER, RoleName.PERMISSIONS_ADMIN]
 
 def _org_summary(org: Organisation) -> OrgSummary:
     """Build an OrgSummary."""
-    return OrgSummary(id=org.id, name=org.name, is_active=org.is_active)
+    return OrgSummary(id=org.id, name=org.name, is_active=org.is_active, data_retention_days=org.data_retention_days)
 
 
 async def _get_org_or_404(session: SQLSessionDep, org_id: UUID) -> Organisation:
@@ -103,9 +103,20 @@ async def update_org(
     session: SQLSessionDep,
     _user: Annotated[User, Depends(require_permission(Permission.ORG_UPDATE))],
 ) -> OrgSummary:
-    """Update an organisation."""
+    """Update an organisation. Only fields present in the request are applied."""
     org = await _get_org_or_404(session, org_id)
-    org.name = data.name
+    fields = data.model_fields_set
+    if "name" in fields:
+        if data.name is None:
+            raise HTTPException(status_code=400, detail="Name cannot be empty")
+        org.name = data.name
+    if "data_retention_days" in fields:
+        if data.data_retention_days is not None and data.data_retention_days < 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Data retention period must be at least 1 day or blank for no limit",
+            )
+        org.data_retention_days = data.data_retention_days
     await session.commit()
     await session.refresh(org)
     logger.info("Updated organisation {org_id}", extra={"org_id": str(org.id)})

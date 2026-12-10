@@ -19,7 +19,7 @@ from common.authz import ActorPermissions, Permission
 from common.database.postgres_models import JobStatus, Minute, MinuteVersion, Transcription, User
 from common.sentry import _redact_search_query
 from common.services.exceptions import MissingAuthTokenError
-from common.types import TranscriptionSearchSource
+from common.types import TranscriptionListFilter, TranscriptionSearchSource
 from tests.utils import get_test_client
 
 
@@ -198,7 +198,7 @@ async def test_search_ranks_sources_before_date_and_paginates(
         previews.reset_mock()
         expected_page = expected[(page - 1) * page_size : page * page_size]
         # The page fetch returns date order, which can differ from source rank order.
-        page_rows = [row for row in rows if row.id in expected_page and row.id != deleted_id]
+        page_rows = [(row, False) for row in rows if row.id in expected_page and row.id != deleted_id]
         results = batches + ([page_rows] if expected_page else [])
         session = SimpleNamespace(exec=AsyncMock(side_effect=[SimpleNamespace(all=lambda b=b: b) for b in results]))
         user = User(data_retention_days=None)
@@ -334,3 +334,37 @@ async def test_theme_model_failure_does_not_log_private_content(monkeypatch, cap
     output = captured.out + captured.err
     assert "Theme search model unavailable; keeping literal search results" in output
     assert "private" not in output
+
+
+@pytest.mark.asyncio
+async def test_expiring_filter_keyword_fallback_joins_retention_tables(monkeypatch):
+    """The keyword-fallback statement must join the tables its retention filter references.
+
+    Under ``expiring-soon`` the filter compares against the effective-retention cutoff, which reads
+    ``User`` and ``Organisation`` columns. Without explicit joins SQLAlchemy emits an implicit cross
+    join (one FROM per table), silently pairing each transcription with unrelated rows. Assert the
+    streamed statement resolves to a single joined FROM instead.
+    """
+    session = SimpleNamespace(
+        exec=AsyncMock(return_value=SimpleNamespace(all=list)),
+        stream=AsyncMock(return_value=_empty_async_iter()),
+    )
+    monkeypatch.setattr(
+        "backend.api.routes.transcriptions.router.embed_query",
+        Mock(side_effect=AssertionError("No rows to embed")),
+    )
+    monkeypatch.setattr(
+        "backend.api.routes.transcriptions.router.query_actor_permissions",
+        AsyncMock(side_effect=lambda _session, user: _personal_actor(user)),
+    )
+    user = User(data_retention_days=30)
+    await search_transcriptions(
+        session, user, Response(), search="unmatchable", filter_by=TranscriptionListFilter.EXPIRING_SOON
+    )
+    keyword_statement = session.stream.call_args.args[0]
+    assert len(keyword_statement.get_final_froms()) == 1, "retention filter needs User/Organisation joined, not crossed"
+
+
+async def _empty_async_iter():
+    return
+    yield  # pragma: no cover # Marks this as an async generator.

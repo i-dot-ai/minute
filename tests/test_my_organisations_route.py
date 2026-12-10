@@ -56,7 +56,7 @@ async def my_orgs_fixture():
         caller = await get_or_create_user(session, get_user_info(None).email.lower())
         other = await get_or_create_user(session, OTHER_EMAIL)
 
-        active = Organisation(name=ORG_ACTIVE, is_active=True)
+        active = Organisation(name=ORG_ACTIVE, is_active=True, data_retention_days=30)
         archived = Organisation(name=ORG_ARCHIVED, is_active=False)
         left = Organisation(name=ORG_LEFT, is_active=True)
         non_member = Organisation(name=ORG_NON_MEMBER, is_active=True)
@@ -108,6 +108,16 @@ async def test_my_organisations_returns_active_membership_with_authz(my_orgs_fix
     assert set(row["roles"]) == {ROLE_MEMBER, ROLE_PERMISSIONS_ADMIN}
     assert "membership.manage" in row["my_permissions"]  # from permissions_admin
     assert "file.create" in row["my_permissions"]  # from member baseline
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_my_organisations_includes_data_retention_days(my_orgs_fixture):
+    """The org's retention cap is propagated, not left null."""
+    async with get_test_client() as ac:
+        resp = await ac.get("/users/me/organisations")
+    row = _org(resp.json(), my_orgs_fixture["active"])
+    assert row is not None
+    assert row["data_retention_days"] == 30  # Matches the fixture's org cap.
 
 
 @pytest.mark.asyncio(loop_scope="session")

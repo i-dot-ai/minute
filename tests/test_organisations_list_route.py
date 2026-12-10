@@ -83,7 +83,7 @@ async def test_directory_lists_active_membership(directory_fixture):
     assert row is not None
     assert row["name"] == ORG_ACTIVE
     assert row["is_active"] is True
-    assert set(row.keys()) == {"id", "name", "is_active"}  # no roles / my_permissions
+    assert set(row.keys()) == {"id", "name", "is_active", "data_retention_days"}  # no roles / my_permissions
 
 
 @pytest.mark.asyncio(loop_scope="session")

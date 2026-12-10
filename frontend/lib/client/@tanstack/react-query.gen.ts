@@ -569,33 +569,6 @@ export const searchTranscriptionsTranscriptionsSearchGetInfiniteOptions = (
   )
 
 /**
- * Create Recording
- */
-export const createRecordingRecordingsPostMutation = (
-  options?: Partial<Options<CreateRecordingRecordingsPostData>>
-): UseMutationOptions<
-  CreateRecordingRecordingsPostResponse,
-  CreateRecordingRecordingsPostError,
-  Options<CreateRecordingRecordingsPostData>
-> => {
-  const mutationOptions: UseMutationOptions<
-    CreateRecordingRecordingsPostResponse,
-    CreateRecordingRecordingsPostError,
-    Options<CreateRecordingRecordingsPostData>
-  > = {
-    mutationFn: async (fnOptions) => {
-      const { data } = await createRecordingRecordingsPost({
-        ...options,
-        ...fnOptions,
-        throwOnError: true,
-      })
-      return data
-    },
-  }
-  return mutationOptions
-}
-
-/**
  * Retry Transcription
  *
  * Re-run a failed transcription in place, reusing the existing recording and id.
@@ -716,6 +689,33 @@ export const saveTranscriptionTranscriptionsTranscriptionIdPatchMutation = (
           ...fnOptions,
           throwOnError: true,
         })
+      return data
+    },
+  }
+  return mutationOptions
+}
+
+/**
+ * Create Recording
+ */
+export const createRecordingRecordingsPostMutation = (
+  options?: Partial<Options<CreateRecordingRecordingsPostData>>
+): UseMutationOptions<
+  CreateRecordingRecordingsPostResponse,
+  CreateRecordingRecordingsPostError,
+  Options<CreateRecordingRecordingsPostData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    CreateRecordingRecordingsPostResponse,
+    CreateRecordingRecordingsPostError,
+    Options<CreateRecordingRecordingsPostData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await createRecordingRecordingsPost({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      })
       return data
     },
   }
@@ -1586,7 +1586,7 @@ export const getOrgOrganisationsOrgIdGetOptions = (
 /**
  * Update Org
  *
- * Update an organisation.
+ * Update an organisation. Only fields present in the request are applied.
  */
 export const updateOrgOrganisationsOrgIdPatchMutation = (
   options?: Partial<Options<UpdateOrgOrganisationsOrgIdPatchData>>

@@ -1150,7 +1150,7 @@ export const getOrgOrganisationsOrgIdGet = <
 /**
  * Update Org
  *
- * Update an organisation.
+ * Update an organisation. Only fields present in the request are applied.
  */
 export const updateOrgOrganisationsOrgIdPatch = <
   ThrowOnError extends boolean = false,
@@ -1177,7 +1177,10 @@ export const updateOrgOrganisationsOrgIdPatch = <
 /**
  * List Org Members
  *
- * List the members of an organisation.
+ * List the members of an organisation, paginated.
+ *
+ * Only active members are returned; ordering is by email so pages are
+ * deterministic.
  */
 export const listOrgMembersOrganisationsOrgIdMembersGet = <
   ThrowOnError extends boolean = false,

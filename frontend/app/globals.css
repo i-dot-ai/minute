@@ -3,7 +3,11 @@
 @import '../styles/govuk.css';
 @import '../styles/public-page.css';
 
-/* OVERRIDE GOVUK STYLES */
+@media (min-width: 1670px) {
+  .govuk-width-container--with-search-panel {
+    margin-left: calc(50vw - 600px - 105px);
+  }
+}
 
 .govuk-button:focus:not(:active):not(:hover),
 .govuk-button:focus,

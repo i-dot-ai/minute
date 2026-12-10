@@ -115,6 +115,7 @@ const QAndASidePanel = ({
         <>
           <div
             className="govuk-body"
+            // nosec: answer is sanitised with DOMPurify (sanitizeTemplateHtml) and nh3 on the backend
             dangerouslySetInnerHTML={{
               __html: sanitizeTemplateHtml(
                 (questionAnswer.answer ?? '').replace(

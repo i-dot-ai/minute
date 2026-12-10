@@ -424,9 +424,9 @@ export const listTranscriptionsTranscriptionsGetInfiniteOptions = (
     QueryKey<Options<ListTranscriptionsTranscriptionsGetData>>,
     | number
     | Pick<
-      QueryKey<Options<ListTranscriptionsTranscriptionsGetData>>[0],
-      'body' | 'headers' | 'path' | 'query'
-    >
+        QueryKey<Options<ListTranscriptionsTranscriptionsGetData>>[0],
+        'body' | 'headers' | 'path' | 'query'
+      >
   >(
     // @ts-ignore
     {
@@ -439,10 +439,10 @@ export const listTranscriptionsTranscriptionsGetInfiniteOptions = (
           typeof pageParam === 'object'
             ? pageParam
             : {
-              query: {
-                page: pageParam,
-              },
-            }
+                query: {
+                  page: pageParam,
+                },
+              }
         const params = createInfiniteParams(queryKey, page)
         const { data } = await listTranscriptionsTranscriptionsGet({
           ...options,
@@ -549,9 +549,9 @@ export const searchTranscriptionsTranscriptionsSearchGetInfiniteOptions = (
     QueryKey<Options<SearchTranscriptionsTranscriptionsSearchGetData>>,
     | number
     | Pick<
-      QueryKey<Options<SearchTranscriptionsTranscriptionsSearchGetData>>[0],
-      'body' | 'headers' | 'path' | 'query'
-    >
+        QueryKey<Options<SearchTranscriptionsTranscriptionsSearchGetData>>[0],
+        'body' | 'headers' | 'path' | 'query'
+      >
   >(
     // @ts-ignore
     {
@@ -564,10 +564,10 @@ export const searchTranscriptionsTranscriptionsSearchGetInfiniteOptions = (
           typeof pageParam === 'object'
             ? pageParam
             : {
-              query: {
-                page: pageParam,
-              },
-            }
+                query: {
+                  page: pageParam,
+                },
+              }
         const params = createInfiniteParams(queryKey, page)
         const { data } = await searchTranscriptionsTranscriptionsSearchGet({
           ...options,
@@ -1276,11 +1276,11 @@ export const listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetInfinit
       >,
       | number
       | Pick<
-        QueryKey<
-          Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
-        >[0],
-        'body' | 'headers' | 'path' | 'query'
-      >
+          QueryKey<
+            Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+          >[0],
+          'body' | 'headers' | 'path' | 'query'
+        >
     >(
       // @ts-ignore
       {
@@ -1295,10 +1295,10 @@ export const listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetInfinit
             typeof pageParam === 'object'
               ? pageParam
               : {
-                query: {
-                  page: pageParam,
-                },
-              }
+                  query: {
+                    page: pageParam,
+                  },
+                }
           const params = createInfiniteParams(queryKey, page)
           const { data } =
             await listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGet({
@@ -1785,7 +1785,7 @@ export const getOrgOrganisationsOrgIdGetOptions = (
 /**
  * Update Org
  *
- * Update an organisation. Only fields present in the request are applied.
+ * Update an organisation.
  */
 export const updateOrgOrganisationsOrgIdPatchMutation = (
   options?: Partial<Options<UpdateOrgOrganisationsOrgIdPatchData>>
@@ -1818,10 +1818,7 @@ export const listOrgMembersOrganisationsOrgIdMembersGetQueryKey = (
 /**
  * List Org Members
  *
- * List the members of an organisation, paginated.
- *
- * Only active members are returned; ordering is by email so pages are
- * deterministic.
+ * List the members of an organisation.
  */
 export const listOrgMembersOrganisationsOrgIdMembersGetOptions = (
   options: Options<ListOrgMembersOrganisationsOrgIdMembersGetData>
@@ -1843,62 +1840,6 @@ export const listOrgMembersOrganisationsOrgIdMembersGetOptions = (
     },
     queryKey: listOrgMembersOrganisationsOrgIdMembersGetQueryKey(options),
   })
-
-export const listOrgMembersOrganisationsOrgIdMembersGetInfiniteQueryKey = (
-  options: Options<ListOrgMembersOrganisationsOrgIdMembersGetData>
-): QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>> =>
-  createQueryKey('listOrgMembersOrganisationsOrgIdMembersGet', options, true)
-
-/**
- * List Org Members
- *
- * List the members of an organisation, paginated.
- *
- * Only active members are returned; ordering is by email so pages are
- * deterministic.
- */
-export const listOrgMembersOrganisationsOrgIdMembersGetInfiniteOptions = (
-  options: Options<ListOrgMembersOrganisationsOrgIdMembersGetData>
-) =>
-  infiniteQueryOptions<
-    ListOrgMembersOrganisationsOrgIdMembersGetResponse,
-    ListOrgMembersOrganisationsOrgIdMembersGetError,
-    InfiniteData<ListOrgMembersOrganisationsOrgIdMembersGetResponse>,
-    QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>>,
-    | number
-    | Pick<
-      QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>>[0],
-      'body' | 'headers' | 'path' | 'query'
-    >
-  >(
-    // @ts-ignore
-    {
-      queryFn: async ({ pageParam, queryKey, signal }) => {
-        // @ts-ignore
-        const page: Pick<
-          QueryKey<Options<ListOrgMembersOrganisationsOrgIdMembersGetData>>[0],
-          'body' | 'headers' | 'path' | 'query'
-        > =
-          typeof pageParam === 'object'
-            ? pageParam
-            : {
-              query: {
-                page: pageParam,
-              },
-            }
-        const params = createInfiniteParams(queryKey, page)
-        const { data } = await listOrgMembersOrganisationsOrgIdMembersGet({
-          ...options,
-          ...params,
-          signal,
-          throwOnError: true,
-        })
-        return data
-      },
-      queryKey:
-        listOrgMembersOrganisationsOrgIdMembersGetInfiniteQueryKey(options),
-    }
-  )
 
 /**
  * Add Org Member

@@ -1,12 +1,12 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum, auto
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from common.authz import Permission, RoleName
-from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, TemplateType
+from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, QuestionAnswer, TemplateType
 
 
 class TranscriptionListFilter(StrEnum):
@@ -126,6 +126,18 @@ class TranscriptionPatchRequest(BaseModel):
     title: str | None = None
     dialogue_entries: list[DialogueEntry] | None = None
     meeting_datetime: AwareDatetime | None = None
+
+
+class QuestionAnswerCreateRequest(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class PaginatedQuestionAnswersResponse(BaseModel):
+    items: list[QuestionAnswer]
+    total_count: int
+    page: int
+    page_size: int
+    total_pages: int
 
 
 class GetUserResponse(BaseModel):

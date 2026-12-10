@@ -4,12 +4,12 @@ import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlmodel import and_, col, func, null, select, update
+from sqlmodel import col, func, null, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio import activity
 
 from common.database.postgres_database import async_engine
-from common.database.postgres_models import JobStatus, MinuteVersion, Recording, Transcription, User
+from common.database.postgres_models import JobStatus, MinuteVersion, QuestionAnswer, Recording, Transcription, User
 from common.services.storage_services import get_storage_service
 from common.settings import get_settings
 
@@ -22,14 +22,21 @@ storage_service = get_storage_service(settings.STORAGE_SERVICE_NAME)
 
 @activity.defn
 async def cleanup_failed_records() -> None:
-    """Mark records still in progress after 24 hours as failed."""
+    """Fail stalled processing jobs and queued Q&A jobs older than 24 hours."""
     logger.info("Starting stalled object cleanup process")
     async with AsyncSession(async_engine) as session:
-        for object_type in [MinuteVersion, Transcription]:
+        for object_type in [MinuteVersion, Transcription, QuestionAnswer]:
             cutoff_date = datetime.now(tz=ZoneInfo("Europe/London")) - timedelta(days=1)
+            statuses = [JobStatus.IN_PROGRESS]
+            # Retried summary versions keep their original creation date while newly queued.
+            if object_type is QuestionAnswer:
+                statuses.append(JobStatus.AWAITING_START)
             update_stmt = (
                 update(object_type)
-                .where(and_(object_type.created_datetime < cutoff_date, object_type.status == JobStatus.IN_PROGRESS))
+                .where(
+                    object_type.created_datetime < cutoff_date,
+                    col(object_type.status).in_(statuses),
+                )
                 .values(status=JobStatus.FAILED, error="Unknown error. Job finalised by cleanup process")
             )
             result = await session.exec(update_stmt)

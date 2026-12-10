@@ -82,3 +82,8 @@ data "aws_ssm_parameter" "edge_secret" {
   count = var.edge_networking_enabled ? 1 : 0
   name  = "/i-dot-ai-${terraform.workspace}-core-edge-network/header-secret"
 }
+
+data "aws_wafv2_ip_set" "ip_whitelist_internal" {
+  name  = "i-dot-ai-core-ip-config-ip-set-internal"
+  scope = "REGIONAL"
+}

@@ -2,14 +2,22 @@ import type { Event } from '@sentry/nextjs'
 
 const SEARCH_MATCH_HASH = '#search-match?'
 
-export const transcriptSearchHash = (text: string) =>
-  SEARCH_MATCH_HASH + new URLSearchParams({ text })
+export const transcriptSearchHash = (text: string, questionId?: string) =>
+  SEARCH_MATCH_HASH +
+  new URLSearchParams(questionId ? { text, question: questionId } : { text })
 
 export const readTranscriptSearchHash = (hash: string) =>
   hash.startsWith(SEARCH_MATCH_HASH)
     ? (new URLSearchParams(hash.slice(SEARCH_MATCH_HASH.length)).get('text') ??
       '')
     : ''
+
+export const readTranscriptQuestionHash = (hash: string) =>
+  hash.startsWith(SEARCH_MATCH_HASH)
+    ? (new URLSearchParams(hash.slice(SEARCH_MATCH_HASH.length)).get(
+        'question'
+      ) ?? undefined)
+    : undefined
 
 export function redactSearchUrl(value: string): string {
   let url: URL

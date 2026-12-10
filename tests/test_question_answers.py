@@ -161,7 +161,7 @@ async def test_question_api_and_workflow(transcripts, monkeypatch, fails):
             assert result["question"] == "When is delivery?"
             assert result["error"] == (service.ANSWER_FAILED if fails else None)
             if not fails:
-                assert result["answer"] == "- **Delivery:** Friday [0]."
+                assert result["answer"] == "<ul>\n<li><strong>Delivery:</strong> Friday [0].</li>\n</ul>\n"
                 assert "citations" not in result
                 generated.assert_awaited_once_with(TRANSCRIPT, "When is delivery?")
                 await api.patch(
@@ -210,7 +210,7 @@ async def test_missing_workflow_after_timeout_can_start_later(transcripts, monke
 
         saved = (await api.get(f"{url}/{queued['id']}")).json()
         assert saved["status"] == "completed"
-        assert saved["answer"] == "Friday [0]."
+        assert saved["answer"] == "<p>Friday [0].</p>\n"
         assert saved["error"] is None
     client.start_workflow.assert_awaited_once()
 

@@ -3,7 +3,11 @@
 @import '../styles/govuk.css';
 @import '../styles/public-page.css';
 
-/* OVERRIDE GOVUK STYLES */
+@media (min-width: 1670px) {
+  .govuk-width-container--with-search-panel {
+    margin-left: calc(50vw - 600px - 105px);
+  }
+}
 
 .govuk-button:focus:not(:active):not(:hover),
 .govuk-button:focus,
@@ -126,6 +130,7 @@
 .govuk-table--subtle .govuk-table__header {
   font-size: 1rem;
 }
+
 .govuk-table--subtle .govuk-table__head .govuk-table__header {
   border-color: #484949;
   color: #484949;
@@ -284,6 +289,7 @@
     height: auto;
   }
 }
+
 @media screen and (min-width: 1024px) {
   .govuk-service-navigation--side-nav .govuk-service-navigation__item {
     min-width: 200px;
@@ -749,9 +755,11 @@ html body[data-scroll-locked] {
 .analytics-card--teal {
   border-color: #50a1a5;
 }
+
 .analytics-card--red {
   border-color: #ca357c;
 }
+
 .analytics-card--blue {
   border-color: var(--govuk-brand-colour);
 }

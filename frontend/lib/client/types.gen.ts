@@ -451,6 +451,10 @@ export type MyOrg = {
    */
   is_active: boolean
   /**
+   * Data Retention Days
+   */
+  data_retention_days?: number | null
+  /**
    * Roles
    */
   roles: Array<RoleName>
@@ -522,7 +526,16 @@ export type OrgMember = {
    * Roles
    */
   roles: Array<RoleName>
+  /**
+   * Where the search term matches the email, when the list was fetched with a search.
+   */
+  email_match?: SearchHighlight | null
 }
+
+/**
+ * OrgMemberListFilter
+ */
+export type OrgMemberListFilter = 'all' | 'admins'
 
 /**
  * OrgMembersResponse
@@ -556,6 +569,10 @@ export type OrgSummary = {
    * Is Active
    */
   is_active: boolean
+  /**
+   * Data Retention Days
+   */
+  data_retention_days?: number | null
 }
 
 /**
@@ -565,7 +582,43 @@ export type OrgUpdateRequest = {
   /**
    * Name
    */
-  name: string
+  name?: string | null
+  /**
+   * Data Retention Days
+   */
+  data_retention_days?: number | null
+}
+
+/**
+ * PaginatedOrgMembersResponse
+ *
+ * Paginated response for an org's active members.
+ */
+export type PaginatedOrgMembersResponse = {
+  /**
+   * Org Id
+   */
+  org_id: string
+  /**
+   * Members
+   */
+  members: Array<OrgMember>
+  /**
+   * Total Count
+   */
+  total_count: number
+  /**
+   * Page
+   */
+  page: number
+  /**
+   * Page Size
+   */
+  page_size: number
+  /**
+   * Total Pages
+   */
+  total_pages: number
 }
 
 /**
@@ -3092,7 +3145,30 @@ export type ListOrgMembersOrganisationsOrgIdMembersGetData = {
      */
     org_id: string
   }
-  query?: never
+  query?: {
+    /**
+     * Page
+     *
+     * Page number (starts from 1)
+     */
+    page?: number
+    /**
+     * Page Size
+     *
+     * Number of items per page
+     */
+    page_size?: number
+    /**
+     * Filter By
+     */
+    filter_by?: OrgMemberListFilter | null
+    /**
+     * Search
+     *
+     * Match against member email
+     */
+    search?: string | null
+  }
   url: '/organisations/{org_id}/members'
 }
 
@@ -3110,7 +3186,7 @@ export type ListOrgMembersOrganisationsOrgIdMembersGetResponses = {
   /**
    * Successful Response
    */
-  200: OrgMembersResponse
+  200: PaginatedOrgMembersResponse
 }
 
 export type ListOrgMembersOrganisationsOrgIdMembersGetResponse =

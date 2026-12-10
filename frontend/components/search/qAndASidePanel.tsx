@@ -79,7 +79,7 @@ const QAndASidePanel = ({
   return (
     <aside
       aria-label="AI search results"
-      className="govuk-!-padding-4 govuk-!-padding-right-6 border-l border-(--govuk-border-colour) bg-[#f3f3f3]"
+      className="govuk-!-padding-4 govuk-!-padding-right-6 min-h-full border-l border-(--govuk-border-colour) bg-[#f3f3f3]"
     >
       <div className="flex items-start justify-between">
         <h2 className="govuk-heading-m !flex items-center gap-2">

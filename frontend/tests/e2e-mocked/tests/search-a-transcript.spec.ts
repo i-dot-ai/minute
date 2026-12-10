@@ -18,22 +18,25 @@ test.describe('keyboard', () => {
   })
 
   test('Enter steps to the next match and wraps around', async ({ page }) => {
-    const searchBox = page.getByLabel('Search transcript')
+    const searchBox = page.getByLabel('Search or ask a question')
     await searchBox.fill('fridays')
-    await expect(page.getByText('Search result: 1 of 2')).toBeVisible()
+    await searchBox.press('Enter')
+    await expect(page.getByText('Exact match: 1 of 2')).toBeVisible()
 
     await searchBox.press('Enter')
-    await expect(page.getByText('Search result: 2 of 2')).toBeVisible()
+    await expect(page.getByText('Exact match: 2 of 2')).toBeVisible()
 
     await searchBox.press('Enter')
-    await expect(page.getByText('Search result: 1 of 2')).toBeVisible()
+    await expect(page.getByText('Exact match: 1 of 2')).toBeVisible()
   })
 
   test('the current match is scrolled into view', async ({ page }) => {
-    const searchBox = page.getByLabel('Search transcript')
+    const searchBox = page.getByLabel('Search or ask a question')
     const marks = page.locator('mark')
     await searchBox.fill('great')
-    await expect(page.getByText('Search result: 1 of 3')).toBeVisible()
+    await searchBox.press('Enter')
+
+    await expect(page.getByText('Exact match: 1 of 3')).toBeVisible()
     await expect(marks.nth(0)).toBeInViewport()
 
     await searchBox.press('Enter')
@@ -44,78 +47,66 @@ test.describe('keyboard', () => {
   test('cmd/ctrl K focuses the search box and allows typing to search', async ({
     page,
   }) => {
-    const searchBox = page.getByLabel('Search transcript')
+    const searchBox = page.getByLabel('Search or ask a question')
 
     await page.keyboard.press('ControlOrMeta+k')
     await expect(searchBox).toBeFocused()
     await page.keyboard.type('john')
 
     await expect(searchBox).toHaveValue('john')
-    await expect(page.getByText('Search result: 1 of 4')).toBeVisible()
+    await searchBox.press('Enter')
+    await expect(page.getByText('Exact match: 1 of 4')).toBeVisible()
   })
 
   test('cmd/ctrl K selects the existing search so typing replaces it', async ({
     page,
   }) => {
-    const searchBox = page.getByLabel('Search transcript')
+    const searchBox = page.getByLabel('Search or ask a question')
     await searchBox.fill('fridays')
     await searchBox.blur()
 
     await page.keyboard.press('ControlOrMeta+k')
     await expect(searchBox).toBeFocused()
     await page.keyboard.type('john')
+    await searchBox.press('Enter')
 
     await expect(searchBox).toHaveValue('john')
-    await expect(page.getByText('Search result: 1 of 4')).toBeVisible()
+    await expect(page.getByText('Exact match: 1 of 4')).toBeVisible()
   })
 
   test('Tab reaches the match buttons and they work from the keyboard', async ({
     page,
   }) => {
-    const searchBox = page.getByLabel('Search transcript')
+    const searchBox = page.getByLabel('Search or ask a question')
     await searchBox.fill('john')
+    await searchBox.press('Enter')
 
     await searchBox.press('Tab')
     await expect(
       page.getByRole('button', { name: 'Previous match' })
     ).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page.getByText('Search result: 4 of 4')).toBeVisible()
+    await expect(page.getByText('Exact match: 4 of 4')).toBeVisible()
 
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'Next match' })).toBeFocused()
     await page.keyboard.press('Space')
-    await expect(page.getByText('Search result: 1 of 4')).toBeVisible()
+    await expect(page.getByText('Exact match: 1 of 4')).toBeVisible()
   })
 
   test('Escape clears the search', async ({ page }) => {
-    const searchBox = page.getByLabel('Search transcript')
+    const searchBox = page.getByLabel('Search or ask a question')
     await searchBox.fill('fridays')
+    await searchBox.press('Enter')
+
     await expect(page.locator('mark')).toHaveCount(2)
 
     await searchBox.press('Escape')
     await expect(searchBox).toHaveValue('')
+    await searchBox.press('Enter')
+
     await expect(page.locator('mark')).toHaveCount(0)
-    await expect(page.getByText(/^Search result:/)).toBeHidden()
-  })
-
-  test('Clear search empties the search and returns focus to the box', async ({
-    page,
-  }) => {
-    const searchBox = page.getByLabel('Search transcript')
-    await searchBox.fill('zzz')
-    await expect(page.getByText('No results')).toBeVisible()
-
-    await searchBox.press('Tab')
-    await expect(
-      page.getByRole('button', { name: 'Clear search' })
-    ).toBeFocused()
-    await page.keyboard.press('Enter')
-
-    await expect(searchBox).toHaveValue('')
-    await expect(searchBox).toBeFocused()
-    await expect(page.getByText('No results')).toBeHidden()
-    await expect(page).toHaveURL(/\/transcript$/)
+    await expect(page.getByText(/^Exact match:/)).toBeHidden()
   })
 
   test('cmd/ctrl K does nothing in edit mode', async ({ page }) => {
@@ -126,7 +117,7 @@ test.describe('keyboard', () => {
     await page.keyboard.press('ControlOrMeta+k')
 
     await expect(firstEntry).toBeFocused()
-    await expect(page.getByLabel('Search transcript')).toHaveCount(0)
+    await expect(page.getByLabel('Search or ask a question')).toHaveCount(0)
   })
 })
 
@@ -137,14 +128,19 @@ test.describe('reloading', () => {
     page,
   }) => {
     await goToTranscriptPage(page, meeting1.title!)
-    await page.getByLabel('Search transcript').fill('family')
+    const searchBox = page.getByLabel('Search or ask a question')
+    await searchBox.fill('family')
+    await searchBox.press('Enter')
+
     await page
       .getByText(meeting1.dialogue_entries![0].text)
       .scrollIntoViewIfNeeded()
 
     await page.reload()
 
-    await expect(page.getByLabel('Search transcript')).toHaveValue('family')
+    await expect(page.getByLabel('Search or ask a question')).toHaveValue(
+      'family'
+    )
     await expect(page.locator('mark').first()).toBeInViewport()
   })
 })
@@ -155,29 +151,33 @@ test('searching a transcript highlights and steps through matches', async ({
   await goToTranscriptPage(page, meeting1.title!)
 
   await page.keyboard.press('ControlOrMeta+k')
-  await expect(page.getByLabel('Search transcript')).toBeFocused()
+  const searchBox = page.getByLabel('Search or ask a question')
 
-  await page.getByLabel('Search transcript').fill('fridays')
+  await expect(searchBox).toBeFocused()
+  await searchBox.fill('fridays')
+  await searchBox.press('Enter')
 
   const marks = page.locator('mark')
   await expect(marks).toHaveCount(2)
-  await expect(page.getByText('Search result: 1 of 2')).toBeVisible()
+  await expect(page.getByText('Exact match: 1 of 2')).toBeVisible()
 
   await page.getByRole('button', { name: 'Next match' }).click()
-  await expect(page.getByText('Search result: 2 of 2')).toBeVisible()
+  await expect(page.getByText('Exact match: 2 of 2')).toBeVisible()
 
   await page.getByRole('button', { name: 'Next match' }).click()
-  await expect(page.getByText('Search result: 1 of 2')).toBeVisible()
+  await expect(page.getByText('Exact match: 1 of 2')).toBeVisible()
 
-  await expect(page).toHaveURL(/#search-match\?text=fridays$/)
   await page.reload()
-  await expect(page.getByLabel('Search transcript')).toHaveValue('fridays')
+
+  await expect(searchBox).toHaveValue('fridays')
   await expect(marks).toHaveCount(2)
 
-  await page.getByLabel('Search transcript').fill('zzz')
-  await expect(page.getByText('No results')).toBeVisible()
+  await searchBox.fill('zzz')
+  await searchBox.press('Enter')
+  await expect(page.getByText('Exact match:')).not.toBeVisible()
   await expect(marks).toHaveCount(0)
 
-  await page.getByLabel('Search transcript').fill('')
+  await searchBox.fill('')
+  await searchBox.press('Enter')
   await expect(page).toHaveURL(/\/transcript$/)
 })

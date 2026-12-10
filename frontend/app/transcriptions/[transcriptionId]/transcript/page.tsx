@@ -20,14 +20,17 @@ import {
   useTranscriptSearch,
 } from '@/hooks/use-transcript-search'
 import {
+  readTranscriptQuestionHash,
   readTranscriptSearchHash,
   transcriptSearchHash,
 } from '@/lib/search-privacy'
 import {
+  createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation,
+  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey,
   getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetOptions,
   getTranscriptionTranscriptionsTranscriptionIdGetOptions,
 } from '@/lib/client/@tanstack/react-query.gen'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   Loader2,
@@ -71,6 +74,8 @@ export default function TranscriptPage({
   const [draftTitle, setDraftTitle] = useState('')
   const [submittedTerm, setSubmittedTerm] = useState('')
   const [showQAndASidePanel, setShowQAndASidePanel] = useState(false)
+  const [questionId, setQuestionId] = useState<string>()
+  const queryClient = useQueryClient()
 
   const { save: saveTitle, isPending: isSavingTitle } = useRenameTranscription({
     id: transcriptionId,
@@ -239,6 +244,13 @@ export default function TranscriptPage({
 
   const hasRecordings = !!recordings && !!recordings.length
 
+  const playFrom = (time: number) => {
+    const audio = getActiveAudio()
+    if (!audio) return
+    audio.currentTime = time
+    audio.play()
+  }
+
   const [searchTerm, setSearchTerm] = useState('')
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
   const currentMatchRef = useRef<HTMLElement | null>(null)
@@ -260,10 +272,18 @@ export default function TranscriptPage({
   }, [matches])
 
   useEffect(() => {
-    const term = readTranscriptSearchHash(window.location.hash)
-    setSearchTerm(term)
-    setSubmittedTerm(term.trim())
-    setShowQAndASidePanel(!!term.trim())
+    const readHash = () => {
+      const term = readTranscriptSearchHash(window.location.hash)
+      const id = readTranscriptQuestionHash(window.location.hash)
+      setSearchTerm(term)
+      setSubmittedTerm(term.trim())
+      setQuestionId(id)
+      setShowQAndASidePanel(!!id)
+      setCurrentMatchIndex(0)
+    }
+    readHash()
+    window.addEventListener('hashchange', readHash)
+    return () => window.removeEventListener('hashchange', readHash)
   }, [])
 
   useEffect(() => {
@@ -292,6 +312,7 @@ export default function TranscriptPage({
   const search = (term: string) => {
     setSearchTerm(term)
     setSubmittedTerm('')
+    setQuestionId(undefined)
     setShowQAndASidePanel(false)
     setCurrentMatchIndex(0)
     window.history.replaceState(null, '', window.location.pathname)
@@ -302,6 +323,39 @@ export default function TranscriptPage({
       (index) => (index + step + matches.length) % matches.length
     )
 
+  const { mutate: askQuestion, isError: askFailed } = useMutation(
+    createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation()
+  )
+
+  const ask = (term: string) =>
+    askQuestion(
+      { path: { transcription_id: transcriptionId }, body: { question: term } },
+      {
+        onSuccess: (qa) => {
+          queryClient.invalidateQueries({
+            queryKey:
+              listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey(
+                { path: { transcription_id: transcriptionId } }
+              ),
+          })
+          // A history click or cleared search since asking wins over this response
+          if (window.location.hash !== transcriptSearchHash(term)) return
+          setQuestionId(qa.id)
+          window.history.replaceState(
+            null,
+            '',
+            transcriptSearchHash(term, qa.id)
+          )
+        },
+      }
+    )
+
+  const retryQuestion = () => {
+    setQuestionId(undefined)
+    window.history.replaceState(null, '', transcriptSearchHash(submittedTerm))
+    ask(submittedTerm)
+  }
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const term = searchTerm.trim()
@@ -311,6 +365,8 @@ export default function TranscriptPage({
       return
     }
     setSubmittedTerm(term)
+    setQuestionId(undefined)
+    ask(term)
     setShowQAndASidePanel(true)
     setCurrentMatchIndex(0)
     window.history.replaceState(null, '', transcriptSearchHash(term))
@@ -533,7 +589,10 @@ export default function TranscriptPage({
               <InPageSearchResults
                 goToMatch={goToMatch}
                 showQAndASidePanel={showQAndASidePanel}
-                openQAndASidePanel={() => setShowQAndASidePanel(true)}
+                openQAndASidePanel={() => {
+                  if (!questionId) ask(submittedTerm)
+                  setShowQAndASidePanel(true)
+                }}
                 matches={matches}
                 currentMatchIndex={currentMatchIndex}
                 searchInputRef={searchInputRef}
@@ -549,6 +608,12 @@ export default function TranscriptPage({
                 <QAndASidePanel
                   onClose={() => setShowQAndASidePanel(false)}
                   submittedTerm={submittedTerm}
+                  transcriptionId={transcriptionId}
+                  questionId={questionId}
+                  dialogueEntries={transcription.dialogue_entries ?? []}
+                  onPlay={hasRecordings ? playFrom : undefined}
+                  askFailed={askFailed}
+                  onRetry={retryQuestion}
                 />
               </div>
             )}
@@ -685,6 +750,12 @@ export default function TranscriptPage({
                 <QAndASidePanel
                   onClose={() => setShowQAndASidePanel(false)}
                   submittedTerm={submittedTerm}
+                  transcriptionId={transcriptionId}
+                  questionId={questionId}
+                  dialogueEntries={transcription.dialogue_entries ?? []}
+                  onPlay={hasRecordings ? playFrom : undefined}
+                  askFailed={askFailed}
+                  onRetry={retryQuestion}
                 />
               </div>
             )}

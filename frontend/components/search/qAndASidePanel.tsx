@@ -1,21 +1,81 @@
+import { formatTime } from '@/components/audio/audio-player'
 import { LoadingBar } from '@/components/ui/loading-bar'
+import { DialogueEntry } from '@/lib/client'
+import {
+  getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetOptions,
+  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions,
+} from '@/lib/client/@tanstack/react-query.gen'
+import { useQuery } from '@tanstack/react-query'
+import { citationRegexWithSpace } from '@/lib/citationRegex'
+import { sanitizeTemplateHtml } from '@/lib/sanitise'
+import { transcriptSearchHash } from '@/lib/search-privacy'
 import { Play, Wand2Icon } from 'lucide-react'
-import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 const QAndASidePanel = ({
   onClose,
   submittedTerm,
+  transcriptionId,
+  questionId,
+  dialogueEntries,
+  onPlay,
+  askFailed,
+  onRetry,
 }: {
   submittedTerm: string
   onClose?: () => void
+  transcriptionId: string
+  questionId?: string
+  dialogueEntries: DialogueEntry[]
+  onPlay?: (time: number) => void
+  askFailed?: boolean
+  onRetry?: () => void
 }) => {
-  const [isGenerating, setIsGenerating] = useState(true)
-  useEffect(() => {
-    setIsGenerating(true)
-    const timeout = setTimeout(() => setIsGenerating(false), 2_000)
-    return () => clearTimeout(timeout)
-  }, [submittedTerm])
+  const { data: questionAnswer, isError: isAnswerError } = useQuery({
+    ...getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetOptions(
+      {
+        path: {
+          transcription_id: transcriptionId,
+          question_id: questionId ?? '',
+        },
+      }
+    ),
+    enabled: !!questionId,
+    refetchInterval: (query) =>
+      query.state.status === 'error' ||
+      ['completed', 'failed'].includes(query.state.data?.status ?? '')
+        ? false
+        : 2000,
+  })
+
+  const moments = [
+    ...new Set(
+      [...(questionAnswer?.answer ?? '').matchAll(citationRegexWithSpace)].map(
+        (match) => Number(match[2])
+      )
+    ),
+  ]
+    .map((index) => dialogueEntries[index])
+    .filter(Boolean)
+
+  const { data: history } = useQuery(
+    listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions({
+      path: { transcription_id: transcriptionId },
+      // shortcut: the API caps page_size at 50, so older questions are not shown; add paging if users ask more
+      query: { page_size: 50 },
+    })
+  )
+  const [showAllHistory, setShowAllHistory] = useState(false)
+  const hasFailed =
+    (askFailed && !questionId) ||
+    isAnswerError ||
+    questionAnswer?.status === 'failed'
+
+  const pastQuestions =
+    history?.items.filter(
+      (item) => item.id !== questionId && item.status !== 'failed'
+    ) ?? []
+
   return (
     <aside
       aria-label="AI search results"
@@ -36,71 +96,122 @@ const QAndASidePanel = ({
       <p className="govuk-body-s">
         Query: <strong>{submittedTerm}</strong>
       </p>
-      {isGenerating ? (
+      {hasFailed ? (
         <div className="govuk-!-margin-top-7">
-          <p className="govuk-body-s">Generating answer...</p>
-          <LoadingBar />
-        </div>
-      ) : (
-        <>
-          <p className="govuk-body">
-            The budget for next quarter is up on last quarter, mainly because of
-            extra licences. The budget owner will send a breakdown by Friday.
-            The pilot timeline depends on it.
+          <p className="govuk-error-message">
+            Summary failed, please try again later
           </p>
-          <h3 className="govuk-heading-s">Moments</h3>
-          <ul className="govuk-list border-t border-(--govuk-border-colour)">
-            <li className="govuk-!-padding-bottom-2 govuk-!-padding-top-2 flex items-start gap-4 border-b border-(--govuk-border-colour)">
-              <button className="govuk-button govuk-button--secondary govuk-!-margin-0">
-                <Play className="size-4" />
-                00:03
-              </button>
-              "Where we are on the budget for next quarter"
-            </li>
-            <li className="govuk-!-padding-bottom-2 govuk-!-padding-top-2 flex items-start gap-4 border-b border-(--govuk-border-colour)">
-              <button className="govuk-button govuk-button--secondary govuk-!-margin-0">
-                <Play className="size-4" />
-                00:39
-              </button>
-              "the headline figure is up on last quarter"
-            </li>
-            <li className="govuk-!-padding-bottom-2 govuk-!-padding-top-2 flex items-start gap-4 border-b border-(--govuk-border-colour)">
-              <button className="govuk-button govuk-button--secondary govuk-!-margin-0">
-                <Play className="size-4" />
-                04:12
-              </button>
-              "send the breakdown round by Friday"
-            </li>
-          </ul>
+          {onRetry && (
+            <button
+              type="button"
+              className="govuk-button govuk-button--secondary"
+              onClick={onRetry}
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      ) : questionAnswer?.status === 'completed' ? (
+        <>
+          <div
+            className="govuk-body"
+            dangerouslySetInnerHTML={{
+              __html: sanitizeTemplateHtml(
+                (questionAnswer.answer ?? '').replace(
+                  citationRegexWithSpace,
+                  ''
+                )
+              ),
+            }}
+          />
+          {moments.length > 0 && (
+            <>
+              <h3 className="govuk-heading-s">Moments</h3>
+              <ul className="govuk-list border-t border-(--govuk-border-colour)">
+                {moments.map((entry) => (
+                  <li
+                    key={entry.start_time}
+                    className="govuk-!-padding-bottom-2 govuk-!-padding-top-2 flex items-start gap-4 border-b border-(--govuk-border-colour)"
+                  >
+                    {onPlay ? (
+                      <button
+                        type="button"
+                        className="govuk-button govuk-button--secondary govuk-!-margin-0"
+                        onClick={() => onPlay(entry.start_time)}
+                      >
+                        <Play className="size-4" />
+                        <span className="govuk-visually-hidden">
+                          Play from{' '}
+                        </span>
+                        {formatTime(entry.start_time)}
+                      </button>
+                    ) : (
+                      <span className="govuk-body-s govuk-!-margin-0">
+                        {formatTime(entry.start_time)}
+                      </span>
+                    )}
+                    <span className="line-clamp-3">
+                      &ldquo;{entry.text}&rdquo;
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <p className="govuk-hint govuk-!-font-size-16">
             Generated from the transcript. Check the transcript manually before
             you use them.
           </p>
         </>
+      ) : (
+        <div className="govuk-!-margin-top-7">
+          <p className="govuk-body-s">Generating answer...</p>
+          <LoadingBar />
+        </div>
       )}
-      <h2 className="govuk-heading-s govuk-!-margin-top-9">
-        Query history for this transcript
-      </h2>
-      <ul className="govuk-list">
-        <li>
-          <Link href="#" className="govuk-link govuk-link--no-visited-state">
-            23 Nov - How many times should I do this?
-          </Link>
-          <p className="govuk-body-s">23 Nov - 12:45</p>
-        </li>
-        <li>
-          <Link href="#" className="govuk-link govuk-link--no-visited-state">
-            What do we think about the past?
-          </Link>
-          <p className="govuk-body-s">22 Nov - 14:23</p>
-        </li>
-        <li>
-          <Link href="#" className="govuk-link govuk-link--no-visited-state">
-            Does this meeting mention anything else?
-          </Link>
-          <p className="govuk-body-s">18 Oct - 16:45</p>
-        </li>
-      </ul>
+      {pastQuestions.length > 0 && (
+        <>
+          <h2 className="govuk-heading-s govuk-!-margin-top-9">
+            Query history for this transcript
+          </h2>
+          <ul className="govuk-list">
+            {(showAllHistory ? pastQuestions : pastQuestions.slice(0, 5)).map(
+              (item) => (
+                <li key={item.id}>
+                  <a
+                    href={transcriptSearchHash(item.question, item.id)}
+                    className="govuk-link govuk-link--no-visited-state"
+                  >
+                    {item.question}
+                  </a>
+                  {item.created_datetime && (
+                    <p className="govuk-body-s">
+                      {new Date(item.created_datetime).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  )}
+                </li>
+              )
+            )}
+          </ul>
+          {pastQuestions.length > 5 && (
+            <button
+              type="button"
+              className="govuk-link govuk-link--no-visited-state govuk-!-font-size-16 text-(--govuk-link-colour)"
+              aria-expanded={showAllHistory}
+              onClick={() => setShowAllHistory((showAll) => !showAll)}
+            >
+              {showAllHistory
+                ? 'Show fewer'
+                : `Show all (${pastQuestions.length})`}
+            </button>
+          )}
+        </>
+      )}
     </aside>
   )
 }

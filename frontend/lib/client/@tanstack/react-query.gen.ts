@@ -16,6 +16,7 @@ import {
   createMinuteTranscriptionTranscriptionIdMinutesPost,
   createMinuteVersionMinutesMinuteIdVersionsPost,
   createOrgOrganisationsPost,
+  createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPost,
   createRecordingRecordingsPost,
   createSupportTicketSupportTicketsPost,
   createTranscriptionTranscriptionsPost,
@@ -32,6 +33,7 @@ import {
   getMyOrganisationsUsersMeOrganisationsGet,
   getMyPermissionsUsersMePermissionsGet,
   getOrgOrganisationsOrgIdGet,
+  getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGet,
   getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGet,
   getStatusStatusGet,
   getSupportTicketsConfigurationSupportTicketsConfigurationGet,
@@ -46,6 +48,7 @@ import {
   listMinuteVersionsMinutesMinuteIdVersionsGet,
   listOrganisationsOrganisationsGet,
   listOrgMembersOrganisationsOrgIdMembersGet,
+  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGet,
   listTranscriptionsTranscriptionsGet,
   type Options,
   removeMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDelete,
@@ -77,6 +80,9 @@ import type {
   CreateOrgOrganisationsPostData,
   CreateOrgOrganisationsPostError,
   CreateOrgOrganisationsPostResponse,
+  CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostData,
+  CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostError,
+  CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostResponse,
   CreateRecordingRecordingsPostData,
   CreateRecordingRecordingsPostError,
   CreateRecordingRecordingsPostResponse,
@@ -121,6 +127,9 @@ import type {
   GetOrgOrganisationsOrgIdGetData,
   GetOrgOrganisationsOrgIdGetError,
   GetOrgOrganisationsOrgIdGetResponse,
+  GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetData,
+  GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetError,
+  GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetResponse,
   GetRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetData,
   GetRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetError,
   GetRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetResponse,
@@ -160,6 +169,9 @@ import type {
   ListOrgMembersOrganisationsOrgIdMembersGetData,
   ListOrgMembersOrganisationsOrgIdMembersGetError,
   ListOrgMembersOrganisationsOrgIdMembersGetResponse,
+  ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData,
+  ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetError,
+  ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponse,
   ListTranscriptionsTranscriptionsGetData,
   ListTranscriptionsTranscriptionsGetError,
   ListTranscriptionsTranscriptionsGetResponse,
@@ -404,8 +416,8 @@ export const listTranscriptionsTranscriptionsGetInfiniteQueryKey = (
  */
 export const listTranscriptionsTranscriptionsGetInfiniteOptions = (
   options?: Options<ListTranscriptionsTranscriptionsGetData>
-) =>
-  infiniteQueryOptions<
+) => {
+  const opts = infiniteQueryOptions<
     ListTranscriptionsTranscriptionsGetResponse,
     ListTranscriptionsTranscriptionsGetError,
     InfiniteData<ListTranscriptionsTranscriptionsGetResponse>,
@@ -443,6 +455,8 @@ export const listTranscriptionsTranscriptionsGetInfiniteOptions = (
       queryKey: listTranscriptionsTranscriptionsGetInfiniteQueryKey(options),
     }
   )
+  return opts as Omit<typeof opts, 'initialData'>
+}
 
 /**
  * Create Transcription
@@ -527,8 +541,8 @@ export const searchTranscriptionsTranscriptionsSearchGetInfiniteQueryKey = (
  */
 export const searchTranscriptionsTranscriptionsSearchGetInfiniteOptions = (
   options: Options<SearchTranscriptionsTranscriptionsSearchGetData>
-) =>
-  infiniteQueryOptions<
+) => {
+  const opts = infiniteQueryOptions<
     SearchTranscriptionsTranscriptionsSearchGetResponse,
     SearchTranscriptionsTranscriptionsSearchGetError,
     InfiniteData<SearchTranscriptionsTranscriptionsSearchGetResponse>,
@@ -567,32 +581,7 @@ export const searchTranscriptionsTranscriptionsSearchGetInfiniteOptions = (
         searchTranscriptionsTranscriptionsSearchGetInfiniteQueryKey(options),
     }
   )
-
-/**
- * Create Recording
- */
-export const createRecordingRecordingsPostMutation = (
-  options?: Partial<Options<CreateRecordingRecordingsPostData>>
-): UseMutationOptions<
-  CreateRecordingRecordingsPostResponse,
-  CreateRecordingRecordingsPostError,
-  Options<CreateRecordingRecordingsPostData>
-> => {
-  const mutationOptions: UseMutationOptions<
-    CreateRecordingRecordingsPostResponse,
-    CreateRecordingRecordingsPostError,
-    Options<CreateRecordingRecordingsPostData>
-  > = {
-    mutationFn: async (fnOptions) => {
-      const { data } = await createRecordingRecordingsPost({
-        ...options,
-        ...fnOptions,
-        throwOnError: true,
-      })
-      return data
-    },
-  }
-  return mutationOptions
+  return opts as Omit<typeof opts, 'initialData'>
 }
 
 /**
@@ -716,6 +705,33 @@ export const saveTranscriptionTranscriptionsTranscriptionIdPatchMutation = (
           ...fnOptions,
           throwOnError: true,
         })
+      return data
+    },
+  }
+  return mutationOptions
+}
+
+/**
+ * Create Recording
+ */
+export const createRecordingRecordingsPostMutation = (
+  options?: Partial<Options<CreateRecordingRecordingsPostData>>
+): UseMutationOptions<
+  CreateRecordingRecordingsPostResponse,
+  CreateRecordingRecordingsPostError,
+  Options<CreateRecordingRecordingsPostData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    CreateRecordingRecordingsPostResponse,
+    CreateRecordingRecordingsPostError,
+    Options<CreateRecordingRecordingsPostData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await createRecordingRecordingsPost({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      })
       return data
     },
   }
@@ -1191,6 +1207,189 @@ export const getMinuteVersionMinuteVersionsMinuteVersionIdGetOptions = (
     },
     queryKey: getMinuteVersionMinuteVersionsMinuteVersionIdGetQueryKey(options),
   })
+
+export const listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey =
+  (
+    options: Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+  ) =>
+    createQueryKey(
+      'listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGet',
+      options
+    )
+
+/**
+ * List Question Answers
+ */
+export const listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions =
+  (
+    options: Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+  ) =>
+    queryOptions<
+      ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponse,
+      ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetError,
+      ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponse,
+      ReturnType<
+        typeof listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey
+      >
+    >({
+      queryFn: async ({ queryKey, signal }) => {
+        const { data } =
+          await listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGet({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true,
+          })
+        return data
+      },
+      queryKey:
+        listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey(
+          options
+        ),
+    })
+
+export const listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetInfiniteQueryKey =
+  (
+    options: Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+  ): QueryKey<
+    Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+  > =>
+    createQueryKey(
+      'listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGet',
+      options,
+      true
+    )
+
+/**
+ * List Question Answers
+ */
+export const listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetInfiniteOptions =
+  (
+    options: Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+  ) => {
+    const opts = infiniteQueryOptions<
+      ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponse,
+      ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetError,
+      InfiniteData<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponse>,
+      QueryKey<
+        Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+      >,
+      | number
+      | Pick<
+          QueryKey<
+            Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+          >[0],
+          'body' | 'headers' | 'path' | 'query'
+        >
+    >(
+      // @ts-ignore
+      {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+          // @ts-ignore
+          const page: Pick<
+            QueryKey<
+              Options<ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData>
+            >[0],
+            'body' | 'headers' | 'path' | 'query'
+          > =
+            typeof pageParam === 'object'
+              ? pageParam
+              : {
+                  query: {
+                    page: pageParam,
+                  },
+                }
+          const params = createInfiniteParams(queryKey, page)
+          const { data } =
+            await listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGet({
+              ...options,
+              ...params,
+              signal,
+              throwOnError: true,
+            })
+          return data
+        },
+        queryKey:
+          listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetInfiniteQueryKey(
+            options
+          ),
+      }
+    )
+    return opts as Omit<typeof opts, 'initialData'>
+  }
+
+/**
+ * Create Question Answer
+ */
+export const createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation =
+  (
+    options?: Partial<
+      Options<CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostData>
+    >
+  ): UseMutationOptions<
+    CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostResponse,
+    CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostError,
+    Options<CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostData>
+  > => {
+    const mutationOptions: UseMutationOptions<
+      CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostResponse,
+      CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostError,
+      Options<CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostData>
+    > = {
+      mutationFn: async (fnOptions) => {
+        const { data } =
+          await createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPost({
+            ...options,
+            ...fnOptions,
+            throwOnError: true,
+          })
+        return data
+      },
+    }
+    return mutationOptions
+  }
+
+export const getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetQueryKey =
+  (
+    options: Options<GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetData>
+  ) =>
+    createQueryKey(
+      'getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGet',
+      options
+    )
+
+/**
+ * Get Question Answer
+ */
+export const getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetOptions =
+  (
+    options: Options<GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetData>
+  ) =>
+    queryOptions<
+      GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetResponse,
+      GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetError,
+      GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetResponse,
+      ReturnType<
+        typeof getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetQueryKey
+      >
+    >({
+      queryFn: async ({ queryKey, signal }) => {
+        const { data } =
+          await getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGet(
+            {
+              ...options,
+              ...queryKey[0],
+              signal,
+              throwOnError: true,
+            }
+          )
+        return data
+      },
+      queryKey:
+        getQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetQueryKey(
+          options
+        ),
+    })
 
 export const getTemplatesTemplatesGetQueryKey = (
   options?: Options<GetTemplatesTemplatesGetData>

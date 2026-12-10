@@ -21,6 +21,7 @@ import { transcriptions } from '../mocked-responses/transcriptions'
 import { usersMe } from '../mocked-responses/users.me'
 
 import { routeMinuteVersions } from './routes/versions'
+import { routeQuestions } from './routes/questions'
 import {
   routeStatic,
   type StaticMock,
@@ -133,6 +134,7 @@ export async function mockBackend(
   await routeTemplates(page)
   await routeMinuteVersions(page, { minuteId, versions, scenario })
   await routeTranscription(page, { transcription, minutes })
+  await routeQuestions(page, { transcriptionId })
   await routeStatic(page, staticMocks)
   await routeUser(page)
 }

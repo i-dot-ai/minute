@@ -1,5 +1,7 @@
+from typing import cast
 from uuid import UUID
 
+import mistune
 from sqlalchemy import update
 from sqlmodel import col
 
@@ -7,6 +9,7 @@ from common.database.postgres_database import SessionLocal
 from common.database.postgres_models import DialogueEntry, JobStatus, QuestionAnswer, Transcription
 from common.llm.client import FastOrBestLLM, create_default_chatbot
 from common.prompts import get_transcript_messages
+from common.services.html_sanitiser import sanitize_template_html
 from common.services.job_claim import claim_job
 from common.templates.citations import add_citations_to_minute
 
@@ -53,7 +56,7 @@ async def process_question_answer(question_id: UUID) -> None:
         session.exec(
             update(QuestionAnswer)
             .where(QuestionAnswer.id == question_id, QuestionAnswer.status == JobStatus.IN_PROGRESS)
-            .values(answer=answer, status=JobStatus.COMPLETED)
+            .values(answer=sanitize_template_html(cast(str, mistune.html(answer))), status=JobStatus.COMPLETED)
         )
         session.commit()
 

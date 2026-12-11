@@ -87,6 +87,9 @@ The frontend uses Next.js. Calls to the API are made from the client-side and pr
 
 The backend uses FastAPI to manage meeting data and start processing workflows in Temporal.
 
+For programmatic access, token creation, curl examples, direct S3 uploads and AWS
+API routing, see [Headless Minute](docs/headless.md).
+
 When literal search finds nothing, related themes are matched locally with `minishlab/blink-8M`
 at cosine similarity > 0.60. Only the current user's filtered, completed transcriptions are searched,
 one keyword list at a time; embeddings are not persisted. The pinned model is included in

@@ -22,11 +22,12 @@ export function redactSearchUrl(value: string): string {
     '/search',
     '/transcriptions/search',
     '/api/proxy/transcriptions/search',
+    '/api/external/transcriptions/search',
   ].includes(url.pathname)
   const listSearch =
     url.pathname === '/transcriptions' && url.searchParams.has('q')
   const memberSearch =
-    /^(\/api\/proxy)?\/organisations\/[^/]+\/members$|^\/organisation$/.test(
+    /^(\/api\/(proxy|external))?\/organisations\/[^/]+\/members$|^\/organisation$/.test(
       url.pathname
     ) && url.searchParams.has('search')
   const match = url.hash.startsWith(SEARCH_MATCH_HASH)

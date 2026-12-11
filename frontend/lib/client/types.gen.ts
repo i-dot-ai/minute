@@ -52,6 +52,64 @@ export type AiEdit = {
 }
 
 /**
+ * ApiTokenCreateRequest
+ */
+export type ApiTokenCreateRequest = {
+  /**
+   * Name
+   */
+  name: string
+}
+
+/**
+ * ApiTokenCreateResponse
+ */
+export type ApiTokenCreateResponse = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * Created Datetime
+   */
+  created_datetime: string
+  /**
+   * Expires At
+   */
+  expires_at: string
+  /**
+   * Token
+   */
+  token: string
+}
+
+/**
+ * ApiTokenResponse
+ */
+export type ApiTokenResponse = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * Created Datetime
+   */
+  created_datetime: string
+  /**
+   * Expires At
+   */
+  expires_at: string
+}
+
+/**
  * AssignableRolesResponse
  *
  * Role names a permissions admin may grant to members within an org.
@@ -1475,6 +1533,112 @@ export type ValidationError = {
     [key: string]: unknown
   }
 }
+
+export type ListApiTokensUsersMeApiTokensGetData = {
+  body?: never
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path?: never
+  query?: never
+  url: '/users/me/api-tokens'
+}
+
+export type ListApiTokensUsersMeApiTokensGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type ListApiTokensUsersMeApiTokensGetError =
+  ListApiTokensUsersMeApiTokensGetErrors[keyof ListApiTokensUsersMeApiTokensGetErrors]
+
+export type ListApiTokensUsersMeApiTokensGetResponses = {
+  /**
+   * Response List Api Tokens Users Me Api Tokens Get
+   *
+   * Successful Response
+   */
+  200: Array<ApiTokenResponse>
+}
+
+export type ListApiTokensUsersMeApiTokensGetResponse =
+  ListApiTokensUsersMeApiTokensGetResponses[keyof ListApiTokensUsersMeApiTokensGetResponses]
+
+export type CreateApiTokenUsersMeApiTokensPostData = {
+  body: ApiTokenCreateRequest
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path?: never
+  query?: never
+  url: '/users/me/api-tokens'
+}
+
+export type CreateApiTokenUsersMeApiTokensPostErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CreateApiTokenUsersMeApiTokensPostError =
+  CreateApiTokenUsersMeApiTokensPostErrors[keyof CreateApiTokenUsersMeApiTokensPostErrors]
+
+export type CreateApiTokenUsersMeApiTokensPostResponses = {
+  /**
+   * Successful Response
+   */
+  201: ApiTokenCreateResponse
+}
+
+export type CreateApiTokenUsersMeApiTokensPostResponse =
+  CreateApiTokenUsersMeApiTokensPostResponses[keyof CreateApiTokenUsersMeApiTokensPostResponses]
+
+export type RevokeApiTokenUsersMeApiTokensTokenIdDeleteData = {
+  body?: never
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path: {
+    /**
+     * Token Id
+     */
+    token_id: string
+  }
+  query?: never
+  url: '/users/me/api-tokens/{token_id}'
+}
+
+export type RevokeApiTokenUsersMeApiTokensTokenIdDeleteErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type RevokeApiTokenUsersMeApiTokensTokenIdDeleteError =
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteErrors[keyof RevokeApiTokenUsersMeApiTokensTokenIdDeleteErrors]
+
+export type RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  204: void
+}
+
+export type RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponse =
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponses[keyof RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponses]
 
 export type HealthcheckHealthcheckGetData = {
   body?: never

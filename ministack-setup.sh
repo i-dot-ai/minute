@@ -12,8 +12,8 @@ fi
 AWS_ENDPOINT_URL="${AWS_ENDPOINT_URL:-http://localhost:4566}"
 
 # The dev .env is loaded into this container (env_file) and may inject real,
-# often expired, AWS credentials. MiniStack does not validate credentials, so
-# clear any expired session and use dummy creds — otherwise the AWS CLI rejects
+# often expired, AWS credentials. Use the local dummy creds configured for
+# MiniStack and clear any expired session — otherwise the AWS CLI rejects
 # the env credentials with "refreshed credentials are still expired".
 unset AWS_SESSION_TOKEN AWS_CREDENTIAL_EXPIRATION
 export AWS_ACCESS_KEY_ID=test

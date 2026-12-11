@@ -665,6 +665,7 @@ export default function TranscriptPage({
                           const isPlaying = index === playingIndex
                           return (
                             <div
+                              id={`entry-${index}`}
                               className={`govuk-!-margin-bottom-4 govuk-!-padding-top-4 govuk-!-padding-bottom-4 ${isPlaying ? 'bg-[#d2e2f1]' : ''}`}
                               key={index}
                               ref={isPlaying ? playingRef : null}

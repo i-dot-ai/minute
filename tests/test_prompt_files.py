@@ -10,6 +10,7 @@ from common.prompts.files import check_prompts, prompt_version, render_prompt
 def test_system_prompt_renders_spec_text():
     text = render_prompt("system.minutes")
     assert text.startswith("You are Minute, an assistant that helps UK public sector staff")
+    assert "Use British English spelling in the minutes." in text
     assert "Never write the date the meeting took place" in text
 
 

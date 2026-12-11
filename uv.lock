@@ -246,12 +246,6 @@ wheels = [
 ]
 
 [[package]]
-name = "breame"
-version = "0.1.2"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/70/17/03c6514338f12fcf7299280c0e165e1655405e3cbca0e1c6ab17ee73b4bd/breame-0.1.2.tar.gz", hash = "sha256:b6a2cbb390743ab0d7551a4a2ad1bcb7f3126b2d0f5bfa14ae0b4ddb990d8fa6", size = 141701, upload-time = "2021-10-04T10:03:34.577Z" }
-
-[[package]]
 name = "bump2version"
 version = "1.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -921,7 +915,6 @@ dependencies = [
     { name = "asyncpg" },
     { name = "beautifulsoup4" },
     { name = "boto3" },
-    { name = "breame" },
     { name = "certifi" },
     { name = "cryptography" },
     { name = "fastapi" },
@@ -980,7 +973,6 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.30.0,<0.31" },
     { name = "beautifulsoup4", specifier = ">=4.13.3,<5" },
     { name = "boto3", specifier = ">=1.35.3,<2" },
-    { name = "breame", specifier = ">=0.1.2,<0.2" },
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "cryptography", specifier = ">=44.0.2,<45" },
     { name = "fastapi", specifier = ">=0.112.0" },

@@ -8,7 +8,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from backend.api.dependencies.authorization import AuthzResource, authorize_resource
 from common.audit import AuditEventType, active_access_grant, log_and_delete, record_audit_event
 from common.authz import AccessBasis, Action, ResourceOwnership
-from common.database.postgres_models import Minute, Organisation, Recording, ResourceType, Transcription, User
+from common.database.postgres_models import (
+    Membership,
+    Minute,
+    Organisation,
+    Recording,
+    ResourceType,
+    Transcription,
+    User,
+)
 
 
 def _resolve_transcription_id(resource: AuthzResource) -> UUID | None:
@@ -190,6 +198,41 @@ async def record_org_audit_event(
         org_id=org.id,
         resource_type=ResourceType.ORGANISATION,
         resource_id=org.id,
+        metadata=metadata,
+        commit=commit,
+    )
+
+
+async def record_membership_audit_event(
+    session: AsyncSession,
+    *,
+    actor: User,
+    org: Organisation,
+    membership: Membership,
+    member: User,
+    event_type: AuditEventType,
+    changed_roles: list[str] | None = None,
+    role_action: str | None = None,
+    commit: bool = False,
+) -> None:
+    """Log an org-membership-change audit event."""
+    metadata: dict = {
+        "org_name": org.name,
+        "member_email": member.email,
+        "member_user_id": str(member.id),
+    }
+    if changed_roles:
+        metadata["changed_roles"] = changed_roles
+    if role_action is not None:
+        metadata["role_action"] = role_action
+    await record_audit_event(
+        session,
+        actor=actor,
+        event_type=event_type,
+        access_basis=AccessBasis.ANY,
+        org_id=org.id,
+        resource_type=ResourceType.MEMBERSHIP,
+        resource_id=membership.id,
         metadata=metadata,
         commit=commit,
     )

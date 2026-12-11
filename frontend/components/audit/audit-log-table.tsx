@@ -1,13 +1,7 @@
 import { AuditLogEntry } from '@/lib/client/types.gen'
 import { AuditLogRow } from './audit-log-row'
 
-export function AuditLogTable({
-  items,
-  showMeeting = true,
-}: {
-  items: AuditLogEntry[]
-  showMeeting?: boolean
-}) {
+export function AuditLogTable({ items }: { items: AuditLogEntry[] }) {
   if (items.length === 0) {
     return <p className="govuk-body">No activity recorded</p>
   }
@@ -22,22 +16,17 @@ export function AuditLogTable({
           <th scope="col" className="govuk-table__header">
             Event
           </th>
-          <th scope="col" className="govuk-table__header w-[14ch]">
-            Content
-          </th>
           <th scope="col" className="govuk-table__header">
             Who
           </th>
-          {showMeeting && (
-            <th scope="col" className="govuk-table__header">
-              Meeting
-            </th>
-          )}
+          <th scope="col" className="govuk-table__header">
+            Content
+          </th>
         </tr>
       </thead>
       <tbody className="govuk-table__body">
         {items.map((entry) => (
-          <AuditLogRow key={entry.id} entry={entry} showMeeting={showMeeting} />
+          <AuditLogRow key={entry.id} entry={entry} />
         ))}
       </tbody>
     </table>

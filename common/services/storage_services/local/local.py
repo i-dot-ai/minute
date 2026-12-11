@@ -38,6 +38,17 @@ class LocalStorageService(StorageService):
         return (Path(settings.LOCAL_STORAGE_PATH) / key).stat().st_size
 
     @classmethod
+    async def get_object_tags(cls, key: str) -> dict[str, str]:  # noqa: ARG003
+        return {}
+
+    @classmethod
+    async def quarantine_object(cls, key: str, quarantine_key: str) -> None:
+        source = Path(settings.LOCAL_STORAGE_PATH) / key
+        dest = Path(settings.LOCAL_STORAGE_PATH) / (settings.QUARANTINE_S3_BUCKET or "quarantine") / quarantine_key
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(source), str(dest))
+
+    @classmethod
     async def delete(cls, key: str) -> None:
         storage_path = Path(settings.LOCAL_STORAGE_PATH) / key
         storage_path.unlink(missing_ok=True)

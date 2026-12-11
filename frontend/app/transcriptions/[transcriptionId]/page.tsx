@@ -9,6 +9,7 @@ import {
 import { RetryTranscriptionDialog } from '@/components/audio/retry-transcription-dialog'
 import {
   getTranscriptionErrorMessage,
+  MALWARE_REJECTED_MESSAGE,
   NO_SPEECH_MESSAGE,
 } from '@/lib/transcription-error'
 import { ProcessingCard } from '@/components/processing-card'
@@ -41,10 +42,13 @@ export default function TranscriptionPage() {
   })
 
   const noSpeech = transcription?.no_speech_detected ?? false
+  const rejectedMalware = transcription?.status === 'rejected_malware'
   const minutesEnabled =
     !noSpeech &&
     !!transcription?.status &&
-    !['awaiting_start', 'in_progress', 'failed'].includes(transcription.status)
+    !['awaiting_start', 'in_progress', 'failed', 'rejected_malware'].includes(
+      transcription.status
+    )
 
   const { data: minutes = [], isSuccess: minutesLoaded } = useQuery({
     ...listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetOptions(
@@ -198,7 +202,7 @@ export default function TranscriptionPage() {
     )
   }
 
-  if (transcription.status == 'failed' || noSpeech) {
+  if (transcription.status == 'failed' || noSpeech || rejectedMalware) {
     return (
       <div>
         <div className="govuk-!-padding-top-4 border-b border-(--govuk-border-colour)">
@@ -294,9 +298,11 @@ export default function TranscriptionPage() {
                 </span>
                 <strong className="govuk-warning-text__text">
                   <span className="govuk-visually-hidden">Warning</span>
-                  {noSpeech
-                    ? NO_SPEECH_MESSAGE
-                    : getTranscriptionErrorMessage()}
+                  {rejectedMalware
+                    ? MALWARE_REJECTED_MESSAGE
+                    : noSpeech
+                      ? NO_SPEECH_MESSAGE
+                      : getTranscriptionErrorMessage()}
                   <>
                     <Link href="/support" className="govuk-link">
                       contact support
@@ -305,10 +311,14 @@ export default function TranscriptionPage() {
                   </>
                 </strong>
               </div>
-              <h2 className="govuk-heading-m">Audio:</h2>
-              <AudioPlayer transcriptionId={transcription.id} />
+              {!rejectedMalware && (
+                <>
+                  <h2 className="govuk-heading-m">Audio:</h2>
+                  <AudioPlayer transcriptionId={transcription.id} />
+                </>
+              )}
               <div className="govuk-button-group govuk-!-margin-top-4">
-                {!noSpeech && recordings[0] && (
+                {!noSpeech && !rejectedMalware && recordings[0] && (
                   <RetryTranscriptionDialog
                     transcriptionId={transcription.id}
                   />

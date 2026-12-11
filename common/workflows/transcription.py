@@ -25,6 +25,7 @@ LLM_TASK_QUEUE = "llm"  # speakers, title, summary: shared Gemini quota, capped 
 
 PREPARE_AUDIO = "prepare_audio"
 TRANSCRIBE = "transcribe"
+AWAIT_SCAN_RESULT = "await_scan_result"
 FAIL_TRANSCRIPTION = "fail_transcription"
 IDENTIFY_SPEAKERS = "identify_speakers"
 GENERATE_TITLE = "generate_title"
@@ -43,6 +44,9 @@ STT_TIMEOUT_PER_AUDIO_SECOND = 0.1
 # hung provider fails as a retryable error rather than by exhausting the activity timeout.
 STT_DOWNLOAD_MARGIN = timedelta(minutes=1)
 
+MALWARE_SCAN_MAX_WAIT = timedelta(minutes=10)
+MALWARE_SCAN_ATTEMPT_TIMEOUT = timedelta(seconds=30)
+
 # Each Temporal attempt makes one request, rotating through configured Azure regions.
 # Four attempts visit all three regions and then retry the primary, with backoff between them.
 _STT_RETRY = RetryPolicy(
@@ -57,6 +61,14 @@ _PREPARE_RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_interval=timedelta(minutes=1),
     maximum_attempts=3,
+)
+# Malware scan: the activity raises a retryable error while GuardDuty's verdict is still
+# PENDING, so Temporal re-polls.
+_MALWARE_SCAN_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=10),
+    backoff_coefficient=1.0,
+    maximum_interval=timedelta(seconds=10),
+    maximum_attempts=0,  # infinite
 )
 # The LLM client does not retry; Temporal owns it, so give transient provider errors a few tries.
 # Shared with the minute-version workflows (same LLM activities, same task queue).
@@ -156,6 +168,16 @@ class TranscriptionWorkflow:
         return outcome
 
     async def _transcribe(self, minute_id: str, language: str) -> str:
+        if workflow.patched("malware-scan-gate"):
+            await workflow.execute_activity(
+                AWAIT_SCAN_RESULT,
+                minute_id,
+                task_queue=STT_TASK_QUEUE,
+                start_to_close_timeout=MALWARE_SCAN_ATTEMPT_TIMEOUT,
+                schedule_to_close_timeout=MALWARE_SCAN_MAX_WAIT,
+                retry_policy=_MALWARE_SCAN_RETRY,
+            )
+
         audio: PreparedAudio = await workflow.execute_activity(
             PREPARE_AUDIO,
             minute_id,

@@ -6,7 +6,7 @@ from sqlalchemy import ColumnElement, case, literal, or_, update
 from sqlmodel import col, func
 
 from common.database.postgres_database import SessionLocal
-from common.database.postgres_models import JobStatus, Transcription
+from common.database.postgres_models import JobStatus, Recording, Transcription
 from common.services.exceptions import TranscriptionFailedError
 from common.services.posthog_client import capture_event
 from common.services.transcription_handler_service import TranscriptionHandlerService
@@ -107,3 +107,29 @@ def mark_failed(transcription: Transcription, error: Exception | str) -> str | N
             return None
     capture_event(transcription.user_id, "transcription_failed", {"transcriptionId": str(transcription.id)})
     return msg
+
+
+def mark_rejected_malware(transcription: Transcription, error: str) -> str | None:
+    """The upload failed the malware scan (non-retryable)"""
+    msg = f"Upload rejected by malware scan: {error}"
+    with SessionLocal() as session:
+        result = session.exec(
+            update(Transcription)
+            .where(
+                col(Transcription.id) == transcription.id,
+                col(Transcription.status).in_((JobStatus.AWAITING_START, JobStatus.IN_PROGRESS)),
+            )
+            .values(status=JobStatus.REJECTED_MALWARE, error=msg)
+        )
+        session.commit()
+        if result.rowcount != 1:  # pyright: ignore[reportAttributeAccessIssue]
+            return None
+    capture_event(transcription.user_id, "transcription_rejected_malware", {"transcriptionId": str(transcription.id)})
+    return msg
+
+
+def repoint_recording_key(recording_id: UUID, new_key: str) -> None:
+    """Update a Recording's s3_file_key after its object has been moved (e.g. to quarantine)"""
+    with SessionLocal() as session:
+        session.exec(update(Recording).where(col(Recording.id) == recording_id).values(s3_file_key=new_key))
+        session.commit()

@@ -59,3 +59,56 @@ async def test_local_object_size_measures_file_and_propagates_missing(monkeypatc
     assert await local.LocalStorageService.get_object_size("original.wav") == len(b"original")
     with pytest.raises(FileNotFoundError):
         await local.LocalStorageService.get_object_size("missing.wav")
+
+
+@pytest.mark.asyncio
+async def test_s3_quarantine_copies_to_quarantine_bucket_then_deletes_source(monkeypatch):
+    client = AsyncMock()
+
+    @asynccontextmanager
+    async def client_context():
+        yield client
+
+    monkeypatch.setattr(s3, "_create_boto3_s3_client", client_context)
+    monkeypatch.setattr(s3.settings, "DATA_S3_BUCKET", "data-bucket")
+    monkeypatch.setattr(s3.settings, "QUARANTINE_S3_BUCKET", "quarantine-bucket")
+    monkeypatch.setattr(s3.S3StorageService, "DATA_S3_BUCKET", "data-bucket")
+
+    await s3.S3StorageService.quarantine_object("restricted/user-uploads/a@b.com/x.wav", "quarantine/t1/x.wav")
+
+    client.copy_object.assert_awaited_once_with(
+        Bucket="quarantine-bucket",
+        Key="quarantine/t1/x.wav",
+        CopySource={"Bucket": "data-bucket", "Key": "restricted/user-uploads/a@b.com/x.wav"},
+    )
+    client.delete_object.assert_awaited_once_with(Bucket="data-bucket", Key="restricted/user-uploads/a@b.com/x.wav")
+
+
+@pytest.mark.asyncio
+async def test_s3_quarantine_requires_configured_bucket(monkeypatch):
+    client = AsyncMock()
+
+    @asynccontextmanager
+    async def client_context():
+        yield client
+
+    monkeypatch.setattr(s3, "_create_boto3_s3_client", client_context)
+    monkeypatch.setattr(s3.settings, "QUARANTINE_S3_BUCKET", None)
+
+    with pytest.raises(RuntimeError, match="QUARANTINE_S3_BUCKET is not configured"):
+        await s3.S3StorageService.quarantine_object("k", "quarantine/t1/k")
+    client.copy_object.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_local_quarantine_moves_file_into_quarantine_dir(monkeypatch, tmp_path):
+    monkeypatch.setattr(local.settings, "LOCAL_STORAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(local.settings, "QUARANTINE_S3_BUCKET", "quarantine")
+    source = tmp_path / "upload.wav"
+    source.write_bytes(b"infected")
+
+    await local.LocalStorageService.quarantine_object("upload.wav", "quarantine/t1/upload.wav")
+
+    assert not source.exists()  # moved, not copied
+    dest = tmp_path / "quarantine" / "quarantine/t1/upload.wav"
+    assert dest.read_bytes() == b"infected"

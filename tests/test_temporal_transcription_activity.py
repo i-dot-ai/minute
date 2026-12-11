@@ -309,7 +309,7 @@ async def test_generate_keywords_with_the_title_call_even_when_title_is_supplied
         side_effect=lambda *, response_format, **_: response_format(title="Weekly sync", keywords=unfiltered)
     )
     monkeypatch.setattr(
-        "common.generate_meeting_title.create_default_chatbot", lambda **_: SimpleNamespace(structured_chat=llm)
+        "common.generate_meeting_title.get_chatbot", lambda *_: SimpleNamespace(structured_chat=llm)
     )
     _patch_row(monkeypatch, _row(title="User title"))
     await _run(generate_title.generate_title, str(TRANSCRIPTION_ID))
@@ -345,7 +345,7 @@ async def test_title_llm_error_propagates_for_temporal_to_retry(monkeypatch, wri
 async def test_speaker_provider_error_propagates_without_changing_entries(monkeypatch, writes):
     _patch_row(monkeypatch, _row())
     bot = SimpleNamespace(structured_chat=AsyncMock(side_effect=httpx.ReadTimeout("LLM temporarily unavailable")))
-    monkeypatch.setattr("common.audio.generate_speaker_predictions.create_default_chatbot", lambda *_args: bot)
+    monkeypatch.setattr("common.audio.generate_speaker_predictions.get_chatbot", lambda *_args: bot)
     with pytest.raises(httpx.ReadTimeout):
         await _run(identify_speakers.identify_speakers, str(TRANSCRIPTION_ID))
     assert writes == []

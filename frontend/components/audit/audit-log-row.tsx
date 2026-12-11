@@ -9,12 +9,14 @@ const RESOURCE_TYPE_LABELS: Partial<Record<ResourceType, string>> = {
   recording: 'Recording',
   minute: 'Summary',
   minute_version: 'Summary',
+  organisation: 'Organisation',
 }
 
 const EVENT_TYPE_VERBS: Record<AuditEventType, string> = {
   view: 'Viewed',
   export: 'Exported',
   exceptional_access_grant: 'Access granted',
+  create: 'Created',
   delete: 'Deleted',
   expiry: 'Expired',
   edit: 'Edited',
@@ -24,6 +26,8 @@ const CHANGED_FIELD_LABELS: Record<string, string> = {
   title: 'title',
   dialogue_entries: 'transcript',
   meeting_datetime: 'meeting date',
+  name: 'name',
+  data_retention_days: 'retention period',
 }
 
 function resourceLabel(resourceType: ResourceType | null | undefined): string {
@@ -40,6 +44,11 @@ function changedFieldsLabel(entry: AuditLogEntry): string | null {
   return changed
     .map((f) => CHANGED_FIELD_LABELS[String(f)] ?? String(f))
     .join(', ')
+}
+
+function orgNameLabel(entry: AuditLogEntry): string | null {
+  const orgName = entry.metadata?.org_name
+  return typeof orgName === 'string' && orgName.length > 0 ? orgName : null
 }
 
 function meetingLabel(entry: AuditLogEntry): string {
@@ -67,6 +76,25 @@ function actorDetails(entry: AuditLogEntry) {
   return { name, email }
 }
 
+export function CellHeading({ content }: { content: string }) {
+  return (
+    <span className="block truncate" title={content}>
+      {content}
+    </span>
+  )
+}
+
+export function CellSubheading({ content }: { content: string }) {
+  return (
+    <span
+      className="govuk-hint govuk-!-margin-bottom-0 govuk-!-font-size-16 block truncate"
+      title={content}
+    >
+      {content}
+    </span>
+  )
+}
+
 export function AuditLogRow({
   entry,
   showMeeting = true,
@@ -79,46 +107,25 @@ export function AuditLogRow({
   const event = eventVerb(entry.event_type)
   const resource = resourceLabel(entry.resource_type)
   const changedFields = changedFieldsLabel(entry)
+  const orgName = orgNameLabel(entry)
 
   return (
     <tr key={entry.id} className="govuk-table__row">
       <td className="govuk-table__cell align-top">{dateTime}</td>
       <td className="govuk-table__cell align-top">
-        <span className="block truncate" title={event}>
-          {event}
-        </span>
-        {entry.reason && (
-          <span
-            className="govuk-hint govuk-!-margin-bottom-0 govuk-!-font-size-16 block truncate"
-            title={entry.reason}
-          >
-            Reason: {entry.reason}
-          </span>
-        )}
+        <CellHeading content={event} />
+        {entry.reason && <CellSubheading content={`Reason: ${entry.reason}`} />}
         {changedFields && (
-          <span
-            className="govuk-hint govuk-!-margin-bottom-0 govuk-!-font-size-16 block truncate"
-            title={changedFields}
-          >
-            Changed: {changedFields}
-          </span>
+          <CellSubheading content={`Changed: ${changedFields}`} />
         )}
-      </td>
-      <td className="govuk-table__cell truncate align-top" title={resource}>
-        {resource}
+        {orgName && <CellSubheading content={`Org: ${orgName}`} />}
       </td>
       <td className="govuk-table__cell align-top">
-        <span className="block truncate" title={name}>
-          {name}
-        </span>
-        {email && (
-          <span
-            className="govuk-hint govuk-!-margin-bottom-0 govuk-!-font-size-16 block truncate"
-            title={email}
-          >
-            {email}
-          </span>
-        )}
+        <CellHeading content={resource} />
+      </td>
+      <td className="govuk-table__cell align-top">
+        <CellHeading content={name} />
+        {email && <CellSubheading content={email} />}
       </td>
       {showMeeting && (
         <td

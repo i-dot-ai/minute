@@ -91,6 +91,58 @@ const entries: AuditLogEntry[] = [
   },
 ]
 
+const orgEntries: AuditLogEntry[] = [
+  {
+    id: 'org-1',
+    created_datetime: '2026-12-02T08:00:00Z',
+    event_type: 'create',
+    resource_type: 'organisation',
+    actor_user_id: 'user-admin',
+    actor_display_name: 'Ada Admin',
+    transcription_title: null,
+    metadata: {
+      org_name: 'Policy Team',
+      access_basis: 'any',
+    },
+    actor_email: 'ada.admin@department.gov.uk',
+    access_basis: 'any',
+    reason: null,
+  },
+  {
+    id: 'org-2',
+    created_datetime: '2026-12-01T08:00:00Z',
+    event_type: 'edit',
+    resource_type: 'organisation',
+    actor_user_id: 'user-admin',
+    actor_display_name: 'Ada Admin',
+    transcription_title: null,
+    metadata: {
+      org_name: 'Policy Team',
+      access_basis: 'any',
+      changed_fields: ['name', 'data_retention_days'],
+    },
+    actor_email: 'ada.admin@department.gov.uk',
+    access_basis: 'any',
+    reason: null,
+  },
+  {
+    id: 'org-3',
+    created_datetime: '2026-11-30T08:00:00Z',
+    event_type: 'delete',
+    resource_type: 'organisation',
+    actor_user_id: 'user-admin',
+    actor_display_name: 'Ada Admin',
+    transcription_title: null,
+    metadata: {
+      org_name: 'Policy Team',
+      access_basis: 'any',
+    },
+    actor_email: 'ada.admin@department.gov.uk',
+    access_basis: 'any',
+    reason: null,
+  },
+]
+
 function routeAuditLog(page: Page, response: PaginatedAuditLogResponse) {
   return page.route('**/api/proxy/**/audit-log**', (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
@@ -209,6 +261,34 @@ test('an edit event renders as "Edited" with a friendly changed-fields line', as
   await expect(page.getByText('Changed: title, transcript')).toBeVisible()
 })
 
+test('org changes render with an "Organisation" resource and an org-name line', async ({
+  page,
+}) => {
+  // Org-change rows have no transcription, so serve a dedicated feed for them.
+  await routeAuditLog(page, {
+    items: orgEntries,
+    total_count: orgEntries.length,
+    page: 1,
+    page_size: 50,
+    total_pages: 1,
+  })
+  await page.goto('/users/me/audit-log')
+
+  // Verbs (the verb is a text node in the Event cell, alongside any secondary
+  // "Org:"/"Changed:" lines, so match the text node not the whole cell).
+  await expect(page.getByText('Created', { exact: true })).toBeVisible()
+  await expect(page.getByText('Deleted', { exact: true })).toBeVisible()
+
+  // Every org row shows "Organisation" in the Content column and the
+  // snapshotted org name on a secondary line under the verb.
+  await expect(page.getByRole('cell', { name: 'Organisation' })).toHaveCount(3)
+  await expect(page.getByText('Org: Policy Team')).toHaveCount(3)
+
+  // The org settings edit lists the changed fields with friendly labels
+  // (data_retention_days -> retention period).
+  await expect(page.getByText('Changed: name, retention period')).toBeVisible()
+})
+
 test('long content is truncated with the full value kept in a title tooltip', async ({
   page,
 }) => {
@@ -216,8 +296,9 @@ test('long content is truncated with the full value kept in a title tooltip', as
 
   // Truncated cells/lines carry a title attribute holding the untruncated text,
   // so overflow can ellipsis without losing the content (or breaking layout).
+  // Subheadings keep their label prefix in the title (e.g. "Reason: ...").
   await expect(
-    page.locator('[title="Investigating a complaint"]')
+    page.locator('[title="Reason: Investigating a complaint"]')
   ).toBeVisible()
   await expect(
     page.locator('[title="Weekly Student Success Meeting"]')

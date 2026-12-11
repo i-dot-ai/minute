@@ -105,6 +105,7 @@ export type AuditEventType =
   | 'view'
   | 'export'
   | 'exceptional_access_grant'
+  | 'create'
   | 'delete'
   | 'expiry'
   | 'edit'

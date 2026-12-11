@@ -365,6 +365,10 @@ test.describe('question history', () => {
     page,
   }) => {
     const panel = page.getByRole('complementary', { name: 'AI search results' })
+    const posts: Request[] = []
+    page.on('request', (request) => {
+      if (isQuestionPost(request)) posts.push(request)
+    })
     await expect(panel).toBeHidden()
 
     await page.getByRole('button', { name: 'Open search history' }).click()
@@ -374,6 +378,7 @@ test.describe('question history', () => {
     ).toBeVisible()
     await expect(panel.getByRole('link')).toHaveCount(5)
     await expect(panel.getByText('Query:')).toBeHidden()
+    expect(posts).toHaveLength(0)
   })
 
   test('clicking a past question shows its answer without asking again', async ({

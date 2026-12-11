@@ -595,13 +595,13 @@ export default function TranscriptPage({
                 </div>
               )}
             </div>
-            {!isEditing && hasQuestionHistory && (
+            {!isEditing && (submittedTerm || hasQuestionHistory) && (
               <InPageSearchResults
                 historyOnlyVersion={!submittedTerm}
                 goToMatch={goToMatch}
                 showQAndASidePanel={showQAndASidePanel}
                 openQAndASidePanel={() => {
-                  if (!questionId) ask(submittedTerm)
+                  if (!questionId && submittedTerm) ask(submittedTerm)
                   setShowQAndASidePanel(true)
                 }}
                 matches={matches}

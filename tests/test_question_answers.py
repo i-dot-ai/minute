@@ -61,7 +61,7 @@ async def test_answer_uses_general_citation_process_and_transcript_block_indexes
     assert len(messages) == 3
     assert "in Markdown" in messages[0]["content"]
     assert TRANSCRIPT[0]["text"] in messages[1]["content"]
-    assert messages[2]["content"] == "When is delivery and who owns it?"
+    assert messages[2]["content"] == "Question or search term: When is delivery and who owns it?"
     citation_messages = citation_chatbot.chat.call_args.args[0]
     assert citation_messages == get_citations_prompt(draft, transcript)
     assert "[0] Alex: Delivery is Friday." in citation_messages[0]["content"]
@@ -161,7 +161,7 @@ async def test_question_api_and_workflow(transcripts, monkeypatch, fails):
             assert result["question"] == "When is delivery?"
             assert result["error"] == (service.ANSWER_FAILED if fails else None)
             if not fails:
-                assert result["answer"] == "- **Delivery:** Friday [0]."
+                assert result["answer"] == "<ul>\n<li><strong>Delivery:</strong> Friday [0].</li>\n</ul>\n"
                 assert "citations" not in result
                 generated.assert_awaited_once_with(TRANSCRIPT, "When is delivery?")
                 await api.patch(
@@ -210,7 +210,7 @@ async def test_missing_workflow_after_timeout_can_start_later(transcripts, monke
 
         saved = (await api.get(f"{url}/{queued['id']}")).json()
         assert saved["status"] == "completed"
-        assert saved["answer"] == "Friday [0]."
+        assert saved["answer"] == "<p>Friday [0].</p>\n"
         assert saved["error"] is None
     client.start_workflow.assert_awaited_once()
 

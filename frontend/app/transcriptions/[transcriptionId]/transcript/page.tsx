@@ -20,14 +20,18 @@ import {
   useTranscriptSearch,
 } from '@/hooks/use-transcript-search'
 import {
+  readTranscriptQuestionHash,
   readTranscriptSearchHash,
   transcriptSearchHash,
 } from '@/lib/search-privacy'
 import {
+  createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation,
+  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey,
+  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions,
   getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetOptions,
   getTranscriptionTranscriptionsTranscriptionIdGetOptions,
 } from '@/lib/client/@tanstack/react-query.gen'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   Loader2,
@@ -46,6 +50,8 @@ import posthog from 'posthog-js'
 import { Fragment, Ref, use, useEffect, useMemo, useRef, useState } from 'react'
 import { FormProvider, useFieldArray, useForm } from 'react-hook-form'
 import { NewMinuteDialog } from '@/app/transcriptions/[transcriptionId]/MinuteTab/NewMinuteDialog'
+import QAndASidePanel from '@/components/search/qAndASidePanel'
+import InPageSearchResults from '@/components/search/inPageSearchResults'
 
 export default function TranscriptPage({
   params,
@@ -64,9 +70,23 @@ export default function TranscriptPage({
         ? 2000
         : false,
   })
+  const { data: questionHistory } = useQuery(
+    listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions({
+      path: { transcription_id: transcriptionId },
+      query: { page_size: 50 },
+    })
+  )
 
   const [isEditing, setIsEditing] = useState(false)
   const [draftTitle, setDraftTitle] = useState('')
+  const [submittedTerm, setSubmittedTerm] = useState('')
+  const [showQAndASidePanel, setShowQAndASidePanel] = useState(false)
+  const [questionId, setQuestionId] = useState<string>()
+  const queryClient = useQueryClient()
+  const hasQuestionHistory = questionHistory?.items.find(
+    (item) => item.status !== 'failed'
+  )
+
   const { save: saveTitle, isPending: isSavingTitle } = useRenameTranscription({
     id: transcriptionId,
     title: transcription?.title,
@@ -234,6 +254,13 @@ export default function TranscriptPage({
 
   const hasRecordings = !!recordings && !!recordings.length
 
+  const playFrom = (time: number) => {
+    const audio = getActiveAudio()
+    if (!audio) return
+    audio.currentTime = time
+    audio.play()
+  }
+
   const [searchTerm, setSearchTerm] = useState('')
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
   const currentMatchRef = useRef<HTMLElement | null>(null)
@@ -241,7 +268,7 @@ export default function TranscriptPage({
   const [shortcutLabel, setShortcutLabel] = useState<string | null>(null)
   const matches = useTranscriptSearch(
     transcription?.dialogue_entries,
-    searchTerm
+    submittedTerm
   )
   const currentMatch = matches[currentMatchIndex]
   const matchesByEntry = useMemo(() => {
@@ -255,7 +282,18 @@ export default function TranscriptPage({
   }, [matches])
 
   useEffect(() => {
-    setSearchTerm(readTranscriptSearchHash(window.location.hash))
+    const readHash = () => {
+      const term = readTranscriptSearchHash(window.location.hash)
+      const id = readTranscriptQuestionHash(window.location.hash)
+      setSearchTerm(term)
+      setSubmittedTerm(term.trim())
+      setQuestionId(id)
+      setShowQAndASidePanel(!!id)
+      setCurrentMatchIndex(0)
+    }
+    readHash()
+    window.addEventListener('hashchange', readHash)
+    return () => window.removeEventListener('hashchange', readHash)
   }, [])
 
   useEffect(() => {
@@ -283,18 +321,66 @@ export default function TranscriptPage({
 
   const search = (term: string) => {
     setSearchTerm(term)
+    setSubmittedTerm('')
+    setQuestionId(undefined)
+    setShowQAndASidePanel(false)
     setCurrentMatchIndex(0)
-    window.history.replaceState(
-      null,
-      '',
-      term.trim() ? transcriptSearchHash(term) : window.location.pathname
-    )
+    window.history.replaceState(null, '', window.location.pathname)
   }
 
   const goToMatch = (step: 1 | -1) =>
     setCurrentMatchIndex(
       (index) => (index + step + matches.length) % matches.length
     )
+
+  const { mutate: askQuestion, isError: askFailed } = useMutation(
+    createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation()
+  )
+
+  const ask = (term: string) =>
+    askQuestion(
+      { path: { transcription_id: transcriptionId }, body: { question: term } },
+      {
+        onSuccess: (qa) => {
+          queryClient.invalidateQueries({
+            queryKey:
+              listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey(
+                { path: { transcription_id: transcriptionId } }
+              ),
+          })
+          // A history click or cleared search since asking wins over this response
+          if (window.location.hash !== transcriptSearchHash(term)) return
+          setQuestionId(qa.id)
+          window.history.replaceState(
+            null,
+            '',
+            transcriptSearchHash(term, qa.id)
+          )
+        },
+      }
+    )
+
+  const retryQuestion = () => {
+    setQuestionId(undefined)
+    window.history.replaceState(null, '', transcriptSearchHash(submittedTerm))
+    ask(submittedTerm)
+  }
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const term = searchTerm.trim()
+    if (!term) return search('')
+    if (term === submittedTerm) {
+      if (matches.length) goToMatch(1)
+      return
+    }
+    setSubmittedTerm(term)
+    setQuestionId(undefined)
+    ask(term)
+    setShowQAndASidePanel(true)
+    setCurrentMatchIndex(0)
+    window.history.replaceState(null, '', transcriptSearchHash(term))
+  }
 
   const delayedScroll = () =>
     new Promise((resolve) => setTimeout(resolve, 100)).then(scrollToPlaying)
@@ -462,11 +548,8 @@ export default function TranscriptPage({
                   </div>
                   <form
                     role="search"
-                    className="govuk-form-group govuk-!-margin-bottom-0 relative mt-4 h-[36px] w-full lg:mt-0 lg:mr-[15px] lg:ml-4 lg:w-74 xl:w-106"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (matches.length) goToMatch(1)
-                    }}
+                    className="govuk-form-group govuk-!-margin-bottom-0 relative mt-4 h-[36px] w-full lg:mt-0 lg:mr-[15px] lg:ml-4 lg:w-80 xl:w-106"
+                    onSubmit={handleSearchSubmit}
                   >
                     <Search
                       className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-(--govuk-text-colour)"
@@ -476,13 +559,19 @@ export default function TranscriptPage({
                       ref={searchInputRef}
                       id="search-transcript"
                       name="search-transcript"
-                      aria-label="Search transcript"
+                      aria-label="Search or ask a question"
                       aria-keyshortcuts="Control+K Meta+K"
                       type="search"
                       className="govuk-input govuk-input--subtle h-[36px]! !pl-10"
-                      placeholder={`Search transcript ${shortcutLabel ? `(${shortcutLabel})` : ''}`}
+                      placeholder={`Search or ask a question ${shortcutLabel ? `(${shortcutLabel})` : ''}`}
                       value={searchTerm}
-                      onChange={(e) => search(e.target.value)}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' || !e.shiftKey || !matches.length)
+                          return
+                        e.preventDefault()
+                        goToMatch(-1)
+                      }}
                     />
                   </form>
                 </>
@@ -506,172 +595,182 @@ export default function TranscriptPage({
                 </div>
               )}
             </div>
-            {!isEditing && searchTerm.trim() && (
-              <div className="govuk-!-margin-top-4 flex items-center justify-end">
-                <p
-                  className="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-right-4"
-                  aria-live="polite"
-                >
-                  {matches.length
-                    ? `Search result: ${currentMatchIndex + 1} of ${matches.length}`
-                    : 'No results'}
-                </p>
-                {matches.length > 1 && (
-                  <div className="govuk-button-group govuk-!-margin-0 flex-row! gap-2">
-                    <button
-                      type="button"
-                      className="govuk-button govuk-button--tertiary govuk-!-margin-0"
-                      onClick={() => goToMatch(-1)}
-                    >
-                      <ArrowUp className="size-4" />
-                      <span className="govuk-visually-hidden">
-                        Previous match
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="govuk-button govuk-button--tertiary govuk-!-margin-0"
-                      onClick={() => goToMatch(1)}
-                    >
-                      <ArrowDown className="size-4" />
-                      <span className="govuk-visually-hidden">Next match</span>
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="govuk-link govuk-body govuk-!-margin-left-4 !mb-0 cursor-pointer border-0 bg-transparent p-0"
-                  onClick={() => {
-                    search('')
-                    searchInputRef.current?.focus()
-                  }}
-                >
-                  Clear
-                  <span className="govuk-visually-hidden"> search</span>
-                </button>
-              </div>
+            {!isEditing && (submittedTerm || hasQuestionHistory) && (
+              <InPageSearchResults
+                historyOnlyVersion={!submittedTerm}
+                goToMatch={goToMatch}
+                showQAndASidePanel={showQAndASidePanel}
+                openQAndASidePanel={() => {
+                  if (!questionId && submittedTerm) ask(submittedTerm)
+                  setShowQAndASidePanel(true)
+                }}
+                matches={matches}
+                currentMatchIndex={currentMatchIndex}
+                searchInputRef={searchInputRef}
+                search={search}
+              />
             )}
           </div>
         </div>
-        <div
-          className={`min-h-0 flex-1 overflow-y-auto ${isEditing ? 'bg-[#f3f3f3]' : ''}`}
-        >
-          <div className="govuk-width-container govuk-width-container--with-secondary-nav">
-            {isEditing ? (
-              <div className="govuk-form-group govuk-!-padding-top-4">
-                <h1 className="govuk-label-wrapper">
-                  <label
-                    className="govuk-label govuk-label--m"
-                    htmlFor="transcription-title"
-                  >
-                    Transcription title
-                  </label>
-                </h1>
-                <input
-                  id="transcription-title"
-                  className="govuk-input bg-white"
-                  type="text"
-                  placeholder="Add title"
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
+        <div className="flex min-h-0 w-full flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
+            {!isEditing && showQAndASidePanel && (
+              <div className="md:hidden">
+                <QAndASidePanel
+                  onClose={() => setShowQAndASidePanel(false)}
+                  submittedTerm={submittedTerm}
+                  transcriptionId={transcriptionId}
+                  questionId={questionId}
+                  dialogueEntries={transcription.dialogue_entries ?? []}
+                  onPlay={hasRecordings ? playFrom : undefined}
+                  askFailed={askFailed}
+                  onRetry={retryQuestion}
                 />
-                <div className="govuk-!-margin-top-6">
-                  <MeetingTimeField variant="edit" />
-                </div>
               </div>
-            ) : (
-              <>
-                <h1 className="govuk-heading-m govuk-!-margin-top-4 govuk-!-margin-bottom-2">
-                  {transcription.title}
-                </h1>
-                <p className="govuk-body govuk-hint govuk-!-margin-bottom-4">
-                  {formatMeetingTime(new Date(transcription.meeting_datetime))}
-                </p>
-              </>
             )}
-            <form onSubmit={handleSave}>
-              <div className="flex flex-col gap-6">
-                {fields.map((entry, index) => {
-                  const isPlaying = index === playingIndex
-                  return (
-                    <div
-                      className={`govuk-!-margin-bottom-4 govuk-!-padding-4 ${isPlaying ? 'bg-[#d2e2f1]' : ''}`}
-                      key={index}
-                      ref={isPlaying ? playingRef : null}
-                    >
-                      <div className="flex justify-between">
-                        <div className="govuk-!-margin-bottom-3 govuk-!-padding-top-1 flex items-center gap-2">
-                          <CircleUserRound />
-                          <h2
-                            className={`govuk-heading-s govuk-!-margin-bottom-0 ${isPlaying ? '' : 'govuk-!-font-weight-regular'}`}
+            <div className="md:min-h-0 md:flex-1 md:overflow-y-auto">
+              <div
+                className={`govuk-width-container govuk-width-container--with-secondary-nav ${!isEditing && showQAndASidePanel ? 'govuk-width-container--with-search-panel' : ''}`}
+              >
+                <div
+                  className={`govuk-grid-row ${isEditing ? 'bg-(--govuk-surface-background-colour)' : ''}`}
+                >
+                  <div className="govuk-grid-column-full">
+                    {isEditing ? (
+                      <div className="govuk-form-group govuk-!-padding-top-4">
+                        <h1 className="govuk-label-wrapper">
+                          <label
+                            className="govuk-label govuk-label--m"
+                            htmlFor="transcription-title"
                           >
-                            {entry.speaker}
-                          </h2>
-
-                          {isEditing && (
-                            <SpeakerNamePopover
-                              entry={entry}
-                              index={index}
-                              update={update}
-                            />
-                          )}
-                        </div>
-                        <div className="govuk-button-group govuk-!-margin-right-0 govuk-!-margin-bottom-0">
-                          {hasRecordings && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const audio = getActiveAudio()
-                                if (!audio) return
-                                if (isPlaying && !audio.paused) {
-                                  audio.pause()
-                                  return
-                                }
-                                if (!isPlaying) {
-                                  audio.currentTime = entry.start_time
-                                }
-                                audio.play()
-                              }}
-                              className={`govuk-button ${isPlaying ? 'govuk-button--inverse' : 'govuk-button--secondary'}`}
-                            >
-                              {isPlaying && isAudioPlaying ? (
-                                <Pause className="size-4" />
-                              ) : (
-                                <Play className="size-4" />
-                              )}
-                              <span className="govuk-visually-hidden">
-                                {isPlaying && isAudioPlaying
-                                  ? 'Pause section from '
-                                  : 'Play section from '}
-                              </span>
-                              {formatTime(entry.start_time)}
-                            </button>
-                          )}
+                            Transcription title
+                          </label>
+                        </h1>
+                        <input
+                          id="transcription-title"
+                          className="govuk-input bg-white"
+                          type="text"
+                          placeholder="Add title"
+                          value={draftTitle}
+                          onChange={(e) => setDraftTitle(e.target.value)}
+                        />
+                        <div className="govuk-!-margin-top-6">
+                          <MeetingTimeField variant="edit" />
                         </div>
                       </div>
-                      {isEditing ? (
-                        <textarea
-                          className="govuk-textarea govuk-!-margin-bottom-0 bg-white"
-                          id={`transcript-entry-${index}`}
-                          aria-label={`Transcript text for entry ${index + 1}`}
-                          {...register(`entries.${index}.text`)}
-                        />
-                      ) : (
-                        <p className="govuk-body govuk-!-margin-bottom-0">
-                          <HighlightedText
-                            text={entry.text}
-                            matches={matchesByEntry.get(index) ?? []}
-                            currentMatch={currentMatch}
-                            currentMatchRef={currentMatchRef}
-                          />
+                    ) : (
+                      <>
+                        <h1 className="govuk-heading-m govuk-!-margin-top-4 govuk-!-margin-bottom-2">
+                          {transcription.title}
+                        </h1>
+                        <p className="govuk-body govuk-hint govuk-!-margin-bottom-4">
+                          {formatMeetingTime(
+                            new Date(transcription.meeting_datetime)
+                          )}
                         </p>
-                      )}
-                    </div>
-                  )
-                })}
+                      </>
+                    )}
+                    <form onSubmit={handleSave}>
+                      <div className="flex flex-col gap-6">
+                        {fields.map((entry, index) => {
+                          const isPlaying = index === playingIndex
+                          return (
+                            <div
+                              id={`entry-${index}`}
+                              className={`govuk-!-margin-bottom-4 govuk-!-padding-top-4 govuk-!-padding-bottom-4 ${isPlaying ? 'bg-[#d2e2f1]' : ''}`}
+                              key={index}
+                              ref={isPlaying ? playingRef : null}
+                            >
+                              <div className="flex justify-between">
+                                <div className="govuk-!-margin-bottom-3 govuk-!-padding-top-1 flex items-center gap-2">
+                                  <CircleUserRound />
+                                  <h2
+                                    className={`govuk-heading-s govuk-!-margin-bottom-0 ${isPlaying ? '' : 'govuk-!-font-weight-regular'}`}
+                                  >
+                                    {entry.speaker}
+                                  </h2>
+
+                                  {isEditing && (
+                                    <SpeakerNamePopover
+                                      entry={entry}
+                                      index={index}
+                                      update={update}
+                                    />
+                                  )}
+                                </div>
+                                <div className="govuk-button-group govuk-!-margin-right-0 govuk-!-margin-bottom-0">
+                                  {hasRecordings && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const audio = getActiveAudio()
+                                        if (!audio) return
+                                        if (isPlaying && !audio.paused) {
+                                          audio.pause()
+                                          return
+                                        }
+                                        if (!isPlaying) {
+                                          audio.currentTime = entry.start_time
+                                        }
+                                        audio.play()
+                                      }}
+                                      className={`govuk-button ${isPlaying ? 'govuk-button--inverse' : 'govuk-button--secondary'}`}
+                                    >
+                                      {isPlaying && isAudioPlaying ? (
+                                        <Pause className="size-4" />
+                                      ) : (
+                                        <Play className="size-4" />
+                                      )}
+                                      <span className="govuk-visually-hidden">
+                                        {isPlaying && isAudioPlaying
+                                          ? 'Pause section from '
+                                          : 'Play section from '}
+                                      </span>
+                                      {formatTime(entry.start_time)}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              {isEditing ? (
+                                <textarea
+                                  className="govuk-textarea govuk-!-margin-bottom-0 bg-white"
+                                  id={`transcript-entry-${index}`}
+                                  aria-label={`Transcript text for entry ${index + 1}`}
+                                  {...register(`entries.${index}.text`)}
+                                />
+                              ) : (
+                                <p className="govuk-body govuk-!-margin-bottom-0">
+                                  <HighlightedText
+                                    text={entry.text}
+                                    matches={matchesByEntry.get(index) ?? []}
+                                    currentMatch={currentMatch}
+                                    currentMatchRef={currentMatchRef}
+                                  />
+                                </p>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </form>
+                  </div>
+                </div>
               </div>
-            </form>
+            </div>
+            {!isEditing && showQAndASidePanel && (
+              <div className="hidden w-[50%] max-w-80 overflow-y-auto md:block">
+                <QAndASidePanel
+                  onClose={() => setShowQAndASidePanel(false)}
+                  submittedTerm={submittedTerm}
+                  transcriptionId={transcriptionId}
+                  questionId={questionId}
+                  dialogueEntries={transcription.dialogue_entries ?? []}
+                  onPlay={hasRecordings ? playFrom : undefined}
+                  askFailed={askFailed}
+                  onRetry={retryQuestion}
+                />
+              </div>
+            )}
           </div>
         </div>
         {isAudioPlaying && playingOffscreen && (

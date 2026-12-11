@@ -222,6 +222,44 @@ const membershipEntries: AuditLogEntry[] = [
   },
 ]
 
+// Content CREATE rows (a meeting + an extra summary), served on their own feed.
+const contentCreateEntries: AuditLogEntry[] = [
+  {
+    id: 'create-1',
+    created_datetime: '2026-12-02T08:00:00Z',
+    event_type: 'create',
+    resource_type: 'transcription',
+    actor_user_id: 'user-self',
+    actor_display_name: 'Me Myself',
+    transcription_title: 'Budget Planning Session',
+    metadata: {
+      transcription_id: 'tx-created',
+      transcription_title: 'Budget Planning Session',
+      access_basis: 'own',
+    },
+    actor_email: 'me@department.gov.uk',
+    access_basis: 'own',
+    reason: null,
+  },
+  {
+    id: 'create-2',
+    created_datetime: '2026-12-01T08:00:00Z',
+    event_type: 'create',
+    resource_type: 'minute',
+    actor_user_id: 'user-self',
+    actor_display_name: 'Me Myself',
+    transcription_title: 'Budget Planning Session',
+    metadata: {
+      transcription_id: 'tx-created',
+      transcription_title: 'Budget Planning Session',
+      access_basis: 'own',
+    },
+    actor_email: 'me@department.gov.uk',
+    access_basis: 'own',
+    reason: null,
+  },
+]
+
 function routeAuditLog(page: Page, response: PaginatedAuditLogResponse) {
   return page.route('**/api/proxy/**/audit-log**', (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
@@ -395,6 +433,31 @@ test('membership changes render with the affected member and role changes', asyn
   // (file_admin -> file admin, permissions_admin -> permissions admin).
   await expect(page.getByText('Role granted: file admin')).toBeVisible()
   await expect(page.getByText('Role removed: permissions admin')).toBeVisible()
+})
+
+test('content creation renders as "Created" with the resource and meeting title', async ({
+  page,
+}) => {
+  await routeAuditLog(page, {
+    items: contentCreateEntries,
+    total_count: contentCreateEntries.length,
+    page: 1,
+    page_size: 50,
+    total_pages: 1,
+  })
+  await page.goto('/users/me/audit-log')
+
+  // Both creates render with the "Created" verb.
+  await expect(page.getByText('Created', { exact: true })).toHaveCount(2)
+
+  // A meeting create shows "Meeting" in the Content column; the extra-summary
+  // create shows "Summary"; both carry the meeting title as the subheading.
+  await expect(
+    page.getByRole('cell', { name: 'Meeting Budget Planning Session' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: 'Summary Budget Planning Session' })
+  ).toBeVisible()
 })
 
 test('long content is truncated with the full value kept in a title tooltip', async ({

@@ -52,3 +52,19 @@ async def authorize_resource(
         raise HTTPException(status_code=404, detail="Not found")
 
     return resource, ownership, basis
+
+
+async def authorize_create(
+    session: AsyncSession,
+    user_id: UUID,
+    *,
+    org_id: UUID | None,
+) -> tuple[ResourceOwnership, AccessBasis]:
+    """Authorization gate for creating new content."""
+    ownership = ResourceOwnership(org_id=org_id, created_by_user_id=user_id)
+    perms = await context_permissions(session, user_id, org_id)
+    basis = authorize_basis(user_id, perms, Action.CREATE, ownership)
+    if basis is None:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    return ownership, basis

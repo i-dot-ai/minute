@@ -10,8 +10,13 @@ from sqlmodel import col, func, or_, select
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited, edit_resource_audited
-from backend.api.dependencies.authorization import authorize_resource
+from backend.api.dependencies.audit import (
+    authorize_resource_audited,
+    create_resource_audited,
+    delete_resource_audited,
+    edit_resource_audited,
+)
+from backend.api.dependencies.authorization import authorize_create, authorize_resource
 from backend.api.repositories.audit import page_audit_log
 from backend.utils import temporal
 from backend.utils.semantic_search import embed_query, related_keywords
@@ -335,6 +340,7 @@ async def create_transcription(
         await session.exec(select(Recording).where(Recording.id == request.recording_id).with_for_update())
     ).first()
     recording, _, _ = await authorize_resource(session, current_user.id, recording_row, Action.EDIT)
+    ownership, basis = await authorize_create(session, current_user.id, org_id=recording.org_id)
     # A recording belongs to exactly one transcription: re-submitting it must not
     # re-link the audio (orphaning the first transcription and re-queueing work).
     if recording.transcription_id is not None:
@@ -374,6 +380,7 @@ async def create_transcription(
     session.add(minute)
     session.add(minute_version)
     recording.transcription_id = transcription.id
+    await create_resource_audited(session, current_user, transcription, ownership, basis)
     await enqueue_transcription(session, transcription, minute_version, request.language)
 
     return TranscriptionCreateResponse(id=transcription.id)

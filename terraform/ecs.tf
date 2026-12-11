@@ -11,6 +11,8 @@ locals {
     "APP_URL" : aws_route53_record.type_a_record.fqdn,
     "AWS_ACCOUNT_ID" : data.aws_caller_identity.current.account_id,
     "POSTGRES_HOST" : module.rds.db_instance_address,
+    "MALWARE_SCANNER_NAME" : "aws",
+    "QUARANTINE_S3_BUCKET" : module.quarantine_bucket.id,
     "AZURE_OPENAI_API_VERSION" : "2024-10-21"
     "TRANSCRIPTION_SERVICES" : "[\"azure_stt_synchronous\"]"
     "MAX_LLM_PROCESSES" : local.MAX_LLM_PROCESSES

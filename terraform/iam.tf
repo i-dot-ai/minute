@@ -70,6 +70,16 @@ data "aws_iam_policy_document" "worker_policy" {
   statement {
     effect = "Allow"
     actions = [
+      "s3:PutObject",
+    ]
+    resources = [
+      "${module.quarantine_bucket.arn}/quarantine/*",
+    ]
+  }
+
+  statement {
+    effect = "Allow"
+    actions = [
       "ssm:GetParameter",
       "ssm:GetParameters",
     ]

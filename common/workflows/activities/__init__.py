@@ -6,6 +6,7 @@ module.
 """
 
 from common.workflows.activities import (
+    await_scan_result,
     cleanup,
     complete_transcription,
     edit_minute,
@@ -20,7 +21,11 @@ from common.workflows.activities import (
     transcribe,
 )
 
-STT_ACTIVITIES = [prepare_audio.prepare_audio, transcribe.transcribe]  # ffmpeg + the STT provider callers
+STT_ACTIVITIES = [
+    await_scan_result.await_scan_result,
+    prepare_audio.prepare_audio,
+    transcribe.transcribe,
+]  # malware scan + ffmpeg + the STT provider callers
 
 LLM_ACTIVITIES = [  # the only LLM callers
     identify_speakers.identify_speakers,

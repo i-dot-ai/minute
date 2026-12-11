@@ -120,6 +120,21 @@ class Settings(BaseSettings):
     )
     # if using s3
     DATA_S3_BUCKET: str | None = Field(description="S3 bucket name for data storage", default=None)
+    QUARANTINE_S3_BUCKET: str | None = Field(
+        description="S3 bucket uploads are moved to when the malware scan flags them as a threat. "
+        "Isolated from the data bucket (locked-down policy, short retention lifecycle). If using the "
+        "local storage service this is a directory name under LOCAL_STORAGE_PATH.",
+        default=None,
+    )
+
+    MALWARE_SCANNER_NAME: str = Field(
+        description="Malware scanner backend gating uploads before processing. Supported: aws, local.",
+        default="aws",
+    )
+    MALWARE_SCAN_MAX_WAIT_SECONDS: int = Field(
+        description="How long the malware scan gate waits for a GuardDuty verdict before failing.",
+        default=300,
+    )
 
     TEMPORAL_ADDRESS: str = Field(description="Temporal frontend gRPC address", default="localhost:7233")
     TEMPORAL_NAMESPACE: str = Field(description="Temporal namespace", default="default")

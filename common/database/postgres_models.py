@@ -44,6 +44,7 @@ class JobStatus(StrEnum):
     IN_PROGRESS = auto()
     COMPLETED = auto()
     FAILED = auto()
+    REJECTED_MALWARE = auto()
 
 
 class ContentSource(StrEnum):

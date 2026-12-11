@@ -49,6 +49,10 @@ def _activities(  # noqa: C901 # Each mock is one workflow step.
             audio if audio is not None else wf.PreparedAudio(duration_seconds=AUDIO_SECONDS, upload_size_bytes=985225)
         )
 
+    @activity.defn(name=wf.AWAIT_SCAN_RESULT)
+    async def await_scan_result(_minute_id: str) -> None:
+        _maybe_fail(wf.AWAIT_SCAN_RESULT)
+
     @activity.defn(name=wf.TRANSCRIBE)
     async def transcribe(params: wf.TranscribeInput) -> str:
         seen["transcribe_input"] = params
@@ -86,7 +90,7 @@ def _activities(  # noqa: C901 # Each mock is one workflow step.
 
     # Same grouping as common/workflows/activities/__init__.py: {task queue: activities}
     return {
-        wf.STT_TASK_QUEUE: [prepare_audio, transcribe],
+        wf.STT_TASK_QUEUE: [await_scan_result, prepare_audio, transcribe],
         wf.LLM_TASK_QUEUE: [identify_speakers, generate_title, summarise],
         wf.TASK_QUEUE: [complete_transcription, fail_transcription, fail_summarise],
     }
@@ -121,6 +125,7 @@ async def _run(language=None, **kwargs) -> tuple[list, dict, dict]:
 
 
 SEQUENTIAL_STEPS = [
+    wf.AWAIT_SCAN_RESULT,
     wf.PREPARE_AUDIO,
     wf.TRANSCRIBE,
     wf.IDENTIFY_SPEAKERS,
@@ -140,6 +145,7 @@ async def test_happy_path_runs_every_step_with_expected_routing_and_timeouts():
     calls, outcome, queue_of = await _run(seen=seen)
     _assert_all_steps_ran(calls)
     assert queue_of == {
+        wf.AWAIT_SCAN_RESULT: wf.STT_TASK_QUEUE,
         wf.PREPARE_AUDIO: wf.STT_TASK_QUEUE,
         wf.TRANSCRIBE: wf.STT_TASK_QUEUE,
         wf.IDENTIFY_SPEAKERS: wf.LLM_TASK_QUEUE,
@@ -162,7 +168,7 @@ async def test_happy_path_runs_every_step_with_expected_routing_and_timeouts():
 async def test_no_speech_finishes_without_enrichment_or_failure() -> None:
     """A no-speech activity result ends the workflow normally."""
     calls, outcome, _ = await _run(no_speech=True)
-    assert calls == [wf.PREPARE_AUDIO, wf.TRANSCRIBE]
+    assert calls == [wf.AWAIT_SCAN_RESULT, wf.PREPARE_AUDIO, wf.TRANSCRIBE]
     assert outcome == {wf.TRANSCRIBE: "no speech detected"}
 
 
@@ -292,6 +298,44 @@ async def test_completion_failure_marks_failed_and_fails_the_run():
 
 
 @pytest.mark.asyncio
+async def test_malware_gate_failure_stops_before_any_audio_is_touched():
+    """A threat/unsupported malware scan result ends the run immediately."""
+    calls: list = []
+    seen: dict = {}
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        workers = _workers(env.client, _activities(calls, fail=frozenset({wf.AWAIT_SCAN_RESULT}), seen=seen))
+        async with workers[0], workers[1], workers[2]:
+            with pytest.raises(WorkflowFailureError):
+                await env.client.execute_workflow(
+                    wf.TranscriptionWorkflow.run, MINUTE_ID, id=str(uuid.uuid4()), task_queue=wf.TASK_QUEUE
+                )
+    names = [name for name, _ in calls]
+    assert wf.AWAIT_SCAN_RESULT in names
+    assert wf.PREPARE_AUDIO not in names  # never processed
+    assert wf.TRANSCRIBE not in names
+    assert names[-1] == wf.FAIL_TRANSCRIPTION  # row isn't left IN_PROGRESS
+
+
+@pytest.mark.asyncio
+async def test_malware_gate_timeout_stops_before_any_audio_is_touched():
+    """A verdict that never resolves (PENDING) exhausts the schedule_to_close budget and stops
+    the run as an ordinary failure. The upload remains retryable."""
+    calls: list = []
+    seen: dict = {}
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        workers = _workers(env.client, _activities(calls, retryable=frozenset({wf.AWAIT_SCAN_RESULT}), seen=seen))
+        async with workers[0], workers[1], workers[2]:
+            with pytest.raises(WorkflowFailureError):
+                await env.client.execute_workflow(
+                    wf.TranscriptionWorkflow.run, MINUTE_ID, id=str(uuid.uuid4()), task_queue=wf.TASK_QUEUE
+                )
+    names = [name for name, _ in calls]
+    assert wf.AWAIT_SCAN_RESULT in names
+    assert wf.PREPARE_AUDIO not in names
+    assert names[-1] == wf.FAIL_TRANSCRIPTION
+
+
+@pytest.mark.asyncio
 async def test_stt_worker_caps_concurrent_transcribe_calls():
     """10 uploads at once, STT worker with 4 slots: never more than 4 STT-queue activities in flight."""
     cap, runs = 4, 10
@@ -308,7 +352,7 @@ async def test_stt_worker_caps_concurrent_transcribe_calls():
         return TRANSCRIPTION_ID
 
     by_queue = _activities([])
-    by_queue[wf.STT_TASK_QUEUE] = [by_queue[wf.STT_TASK_QUEUE][0], transcribe]
+    by_queue[wf.STT_TASK_QUEUE] = [*by_queue[wf.STT_TASK_QUEUE][:2], transcribe]
     async with await WorkflowEnvironment.start_local() as env:
         workers = _workers(env.client, by_queue, **{wf.STT_TASK_QUEUE: cap})
         async with workers[0], workers[1], workers[2]:

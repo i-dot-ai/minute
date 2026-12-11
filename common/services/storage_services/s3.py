@@ -93,6 +93,26 @@ class S3StorageService(StorageService):
             return metadata["ContentLength"]
 
     @classmethod
+    async def get_object_tags(cls, key: str) -> dict[str, str]:
+        async with _create_boto3_s3_client() as session:
+            response = await session.get_object_tagging(Bucket=cls.DATA_S3_BUCKET, Key=key)
+            return {tag["Key"]: tag["Value"] for tag in response.get("TagSet", [])}
+
+    @classmethod
+    async def quarantine_object(cls, key: str, quarantine_key: str) -> None:
+        quarantine_bucket = settings.QUARANTINE_S3_BUCKET
+        if not quarantine_bucket:
+            msg = "QUARANTINE_S3_BUCKET is not configured; cannot quarantine flagged upload"
+            raise RuntimeError(msg)
+        async with _create_boto3_s3_client() as session:
+            await session.copy_object(
+                Bucket=quarantine_bucket,
+                Key=quarantine_key,
+                CopySource={"Bucket": cls.DATA_S3_BUCKET, "Key": key},
+            )
+            await session.delete_object(Bucket=cls.DATA_S3_BUCKET, Key=key)
+
+    @classmethod
     async def delete(cls, key: str) -> None:
         async with _create_boto3_s3_client() as session:
             await session.delete_object(Bucket=settings.DATA_S3_BUCKET, Key=key)

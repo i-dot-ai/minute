@@ -248,6 +248,7 @@ export type JobStatus =
   | 'in_progress'
   | 'completed'
   | 'failed'
+  | 'rejected_malware'
 
 /**
  * Minute

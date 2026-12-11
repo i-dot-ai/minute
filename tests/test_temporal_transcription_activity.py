@@ -308,9 +308,7 @@ async def test_generate_keywords_with_the_title_call_even_when_title_is_supplied
     llm = AsyncMock(
         side_effect=lambda *, response_format, **_: response_format(title="Weekly sync", keywords=unfiltered)
     )
-    monkeypatch.setattr(
-        "common.generate_meeting_title.get_chatbot", lambda *_: SimpleNamespace(structured_chat=llm)
-    )
+    monkeypatch.setattr("common.generate_meeting_title.get_chatbot", lambda *_: SimpleNamespace(structured_chat=llm))
     _patch_row(monkeypatch, _row(title="User title"))
     await _run(generate_title.generate_title, str(TRANSCRIPTION_ID))
     llm.assert_awaited_once()

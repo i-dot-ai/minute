@@ -11,6 +11,32 @@ module "load_balancer" {
   env             = var.env
 }
 
+# Minute validates bearer tokens on this prefix; all other paths retain ALB SSO.
+resource "aws_lb_listener_rule" "external_api" {
+  listener_arn = module.frontend.https_listener_arn
+  priority     = 10
+
+  # Do not expose the route until both token enforcement and the relay have rolled out.
+  depends_on = [module.backend, module.frontend]
+
+  condition {
+    host_header {
+      values = var.edge_networking_enabled ? [local.host, local.public_host] : [local.host]
+    }
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/external", "/api/external/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = module.frontend.aws_lb_target_group_arn
+  }
+}
+
 module "waf" {
   # checkov:skip=CKV_TF_1: We're using semantic versions instead of commit hash
   #source                      = "../../i-dot-ai-core-terraform-modules//modules/infrastructure/waf" # For testing local changes

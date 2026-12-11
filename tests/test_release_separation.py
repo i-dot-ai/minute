@@ -251,11 +251,16 @@ def test_release_recognises_the_deployed_audit_migration():
     assert len(scripts.get_heads()) == 1
 
 
-@pytest.mark.parametrize("path", ["terraform/ecs.tf", "terraform-temporal/main.tf"])
-def test_ecs_releases_use_the_module_with_readiness_and_rollback_defaults(path):
+@pytest.mark.parametrize(
+    ("path", "expected_versions"),
+    [
+        ("terraform/ecs.tf", ["v11.0.0-ecs", "v12.1.0-ecs", "v11.0.0-ecs"]),
+        ("terraform-temporal/main.tf", ["v11.0.0-ecs"]),
+    ],
+)
+def test_ecs_releases_use_the_module_with_readiness_and_rollback_defaults(path, expected_versions):
     sources = [line for line in (ROOT / path).read_text().splitlines() if "//modules/infrastructure/ecs?ref=" in line]
-    assert sources
-    assert all("?ref=v11.0.0-ecs" in source for source in sources)
+    assert [source.split("?ref=", 1)[1].split('"', 1)[0] for source in sources] == expected_versions
 
 
 def test_image_publication_is_release_only_and_uses_the_resolved_commit():

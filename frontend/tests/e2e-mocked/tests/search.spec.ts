@@ -134,6 +134,10 @@ test('search terms are redacted from frontend telemetry', () => {
       '/api/proxy/transcriptions/search?search=private',
       '/api/proxy/transcriptions/search',
     ],
+    [
+      '/api/external/transcriptions/search?search=private',
+      '/api/external/transcriptions/search',
+    ],
     ['/search?keywords=private', '/search'],
     [
       '/organisation?search=alice@department.gov.uk&page=2',
@@ -142,6 +146,10 @@ test('search terms are redacted from frontend telemetry', () => {
     [
       '/api/proxy/organisations/abc/members?page=1&search=alice@department.gov.uk',
       '/api/proxy/organisations/abc/members?page=1',
+    ],
+    [
+      '/api/external/organisations/abc/members?page=1&search=alice@department.gov.uk',
+      '/api/external/organisations/abc/members?page=1',
     ],
     [
       '/transcriptions/123/transcript#search-match?text=private',

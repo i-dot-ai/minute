@@ -2,10 +2,11 @@ import logging
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 
+from backend.api.dependencies.api_token import require_api_user
 from backend.api.routes import router as api_router
 from common.sentry import init_sentry
 from common.settings import get_settings
@@ -45,6 +46,10 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+# Keep the existing handlers, but never use the local dummy user or SSO on the external entry point.
+app.include_router(
+    api_router, prefix="/api/external", dependencies=[Depends(require_api_user)], include_in_schema=False
+)
 
 if settings.STORAGE_SERVICE_NAME == "local":
     from common.services.storage_services.local.mock_storage_service import mock_storage_app

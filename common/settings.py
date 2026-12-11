@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     MINISTACK_URL: str = Field(
         description="MiniStack service URL for local AWS services emulation", default="http://localhost:4566"
     )
+    MINISTACK_PUBLIC_URL: str | None = Field(
+        description="Client-reachable MiniStack URL for signed uploads/downloads when containers use an internal URL",
+        default=None,
+    )
 
     TRANSCRIPTION_SERVICES: list[str] = Field(
         description="List of service names to use for transcription. See common/services/transcription_services",

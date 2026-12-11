@@ -119,6 +119,15 @@ class User(BaseTableMixin, table=True):
     )
 
 
+class ApiToken(BaseTableMixin, table=True):
+    __tablename__ = "api_token"
+    created_datetime: datetime = Field(sa_column=created_datetime_column(), default=None)
+    user_id: UUID = Field(foreign_key="user.id", ondelete="CASCADE", index=True)
+    name: str = Field(max_length=100)
+    token_digest: str = Field(max_length=64, unique=True, index=True, exclude=True)
+    expires_at: datetime = Field(sa_column=Column(TIMESTAMP(timezone=True), nullable=False))
+
+
 class Recording(BaseTableMixin, table=True):
     __tablename__ = "recording"
     created_datetime: datetime = Field(sa_column=created_datetime_column(), default=None)

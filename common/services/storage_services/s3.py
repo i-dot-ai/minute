@@ -14,19 +14,17 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def _create_boto3_s3_client():
+async def _create_boto3_s3_client(*, for_presigning: bool = False):
     async_session = aioboto3.Session()
     if settings.USE_MINISTACK and settings.ENVIRONMENT == "local":
-        # MiniStack does not validate credentials, so pass dummies rather than the
-        # real session in .env. Path-style addressing keeps presigned
-        # URLs as <endpoint>/<bucket>/<key>; the default virtual-host style would
-        # produce <bucket>.localhost, which does not resolve.
+        # Match MiniStack's local root credentials; it verifies presigned URLs.
+        # Path-style addressing avoids <bucket>.localhost, which does not resolve.
         client = async_session.client(
             "s3",
-            aws_access_key_id="YOUR_ACCESS_KEY_ID",
-            aws_secret_access_key="YOUR_SECRET_ACCESS_KEY",  # noqa: S106
+            aws_access_key_id="test",
+            aws_secret_access_key="test",  # noqa: S106
             region_name="eu-west-2",
-            endpoint_url=settings.MINISTACK_URL,
+            endpoint_url=(settings.MINISTACK_PUBLIC_URL if for_presigning else None) or settings.MINISTACK_URL,
             config=Config(s3={"addressing_style": "path"}),
         )
     else:
@@ -52,7 +50,7 @@ class S3StorageService(StorageService):
 
     @classmethod
     async def generate_presigned_url_put_object(cls, key: str, expiry_seconds: int) -> str:
-        async with _create_boto3_s3_client() as session:
+        async with _create_boto3_s3_client(for_presigning=True) as session:
             return await session.generate_presigned_url(
                 ClientMethod="put_object",
                 Params={
@@ -65,7 +63,7 @@ class S3StorageService(StorageService):
 
     @classmethod
     async def generate_presigned_url_get_object(cls, key: str, filename: str, expiry_seconds: int) -> str:
-        async with _create_boto3_s3_client() as session:
+        async with _create_boto3_s3_client(for_presigning=True) as session:
             return await session.generate_presigned_url(
                 ClientMethod="get_object",
                 Params={

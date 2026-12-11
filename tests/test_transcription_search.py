@@ -28,41 +28,45 @@ def _personal_actor(user: User) -> ActorPermissions:
     return ActorPermissions(user_id=user.id, personal=frozenset({Permission.FILE_READ_OWN}), by_org={})
 
 
-def test_search_queries_are_redacted_from_backend_telemetry():
+@pytest.mark.parametrize("prefix", ["", "/api/external"])
+def test_search_queries_are_redacted_from_backend_telemetry(prefix):
+    path = f"{prefix}/transcriptions/search"
     record = logging.LogRecord(
         "uvicorn.access",
         logging.INFO,
         "",
         0,
         '%s - "%s %s HTTP/%s" %d',
-        ("127.0.0.1", "GET", "/transcriptions/search?search=private", "1.1", 200),
+        ("127.0.0.1", "GET", f"{path}?search=private", "1.1", 200),
         None,
     )
     assert logging.getLogger("uvicorn.access").filter(record)
     assert "private" not in record.getMessage()
-    event = {"request": {"url": "http://test/transcriptions/search?search=private", "query_string": "search=private"}}
-    assert _redact_search_query(event, {})["request"] == {"url": "http://test/transcriptions/search"}
+    event = {"request": {"url": f"http://test{path}?search=private", "query_string": "search=private"}}
+    assert _redact_search_query(event, {})["request"] == {"url": f"http://test{path}"}
 
 
-def test_member_searches_are_redacted_from_backend_telemetry():
+@pytest.mark.parametrize("prefix", ["", "/api/external"])
+def test_member_searches_are_redacted_from_backend_telemetry(prefix):
+    path = f"{prefix}/organisations/abc/members"
     record = logging.LogRecord(
         "uvicorn.access",
         logging.INFO,
         "",
         0,
         '%s - "%s %s HTTP/%s" %d',
-        ("127.0.0.1", "GET", "/organisations/abc/members?search=alice@department.gov.uk", "1.1", 200),
+        ("127.0.0.1", "GET", f"{path}?search=alice@department.gov.uk", "1.1", 200),
         None,
     )
     assert logging.getLogger("uvicorn.access").filter(record)
     assert "alice" not in record.getMessage()
     event = {
         "request": {
-            "url": "http://test/organisations/abc/members?search=alice@department.gov.uk",
+            "url": f"http://test{path}?search=alice@department.gov.uk",
             "query_string": "search=alice@department.gov.uk",
         }
     }
-    assert _redact_search_query(event, {})["request"] == {"url": "http://test/organisations/abc/members"}
+    assert _redact_search_query(event, {})["request"] == {"url": f"http://test{path}"}
 
 
 def test_html_extraction_and_literal_utf16_highlights():

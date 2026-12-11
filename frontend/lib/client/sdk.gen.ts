@@ -12,6 +12,9 @@ import type {
   ArchiveOrgOrganisationsOrgIdDeleteData,
   ArchiveOrgOrganisationsOrgIdDeleteErrors,
   ArchiveOrgOrganisationsOrgIdDeleteResponses,
+  CreateApiTokenUsersMeApiTokensPostData,
+  CreateApiTokenUsersMeApiTokensPostErrors,
+  CreateApiTokenUsersMeApiTokensPostResponses,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostData,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostErrors,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostResponses,
@@ -94,6 +97,9 @@ import type {
   GetUserUsersMeGetResponses,
   HealthcheckHealthcheckGetData,
   HealthcheckHealthcheckGetResponses,
+  ListApiTokensUsersMeApiTokensGetData,
+  ListApiTokensUsersMeApiTokensGetErrors,
+  ListApiTokensUsersMeApiTokensGetResponses,
   ListAssignableRolesOrganisationsOrgIdAssignableRolesGetData,
   ListAssignableRolesOrganisationsOrgIdAssignableRolesGetErrors,
   ListAssignableRolesOrganisationsOrgIdAssignableRolesGetResponses,
@@ -121,6 +127,9 @@ import type {
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostData,
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostErrors,
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostResponses,
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteData,
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteErrors,
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponses,
   SaveTranscriptionTranscriptionsTranscriptionIdPatchData,
   SaveTranscriptionTranscriptionsTranscriptionIdPatchErrors,
   SaveTranscriptionTranscriptionsTranscriptionIdPatchResponses,
@@ -158,6 +167,58 @@ export type Options<
    */
   meta?: Record<string, unknown>
 }
+
+/**
+ * List Api Tokens
+ */
+export const listApiTokensUsersMeApiTokensGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListApiTokensUsersMeApiTokensGetData, ThrowOnError>
+) =>
+  (options?.client ?? client).get<
+    ListApiTokensUsersMeApiTokensGetResponses,
+    ListApiTokensUsersMeApiTokensGetErrors,
+    ThrowOnError
+  >({ url: '/users/me/api-tokens', ...options })
+
+/**
+ * Create Api Token
+ */
+export const createApiTokenUsersMeApiTokensPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<CreateApiTokenUsersMeApiTokensPostData, ThrowOnError>
+) =>
+  (options.client ?? client).post<
+    CreateApiTokenUsersMeApiTokensPostResponses,
+    CreateApiTokenUsersMeApiTokensPostErrors,
+    ThrowOnError
+  >({
+    url: '/users/me/api-tokens',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Revoke Api Token
+ */
+export const revokeApiTokenUsersMeApiTokensTokenIdDelete = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    RevokeApiTokenUsersMeApiTokensTokenIdDeleteData,
+    ThrowOnError
+  >
+) =>
+  (options.client ?? client).delete<
+    RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponses,
+    RevokeApiTokenUsersMeApiTokensTokenIdDeleteErrors,
+    ThrowOnError
+  >({ url: '/users/me/api-tokens/{token_id}', ...options })
 
 /**
  * Healthcheck

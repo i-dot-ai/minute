@@ -1,9 +1,9 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum, auto
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from common.authz import Permission, RoleName
 from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, TemplateType
@@ -142,6 +142,21 @@ class GetUserResponse(BaseModel):
     data_retention_days: int | None
     default_template_id: uuid.UUID | None = None
     default_template_name: str | None = None
+
+
+class ApiTokenCreateRequest(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class ApiTokenResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    created_datetime: datetime
+    expires_at: datetime
+
+
+class ApiTokenCreateResponse(ApiTokenResponse):
+    token: str
 
 
 class MyPermissionsResponse(BaseModel):

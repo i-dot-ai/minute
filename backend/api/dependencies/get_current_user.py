@@ -4,6 +4,7 @@ from fastapi import Depends, Header, HTTPException
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import func
 
+from backend.api.dependencies.api_token import ApiUserDep
 from backend.api.dependencies.get_session import SQLSessionDep
 from common.auth import get_user_info
 from common.database.postgres_models import User
@@ -14,20 +15,29 @@ from common.settings import get_settings, get_structured_logger
 settings = get_settings()
 
 logger = get_structured_logger()
+FIXED_RETENTION_DAYS = 30
 
 
 async def get_current_user(
     session: SQLSessionDep,
+    api_user: ApiUserDep,
     x_amzn_oidc_data: Annotated[str | None, Header()] = None,
 ) -> User:
     """
-    Called on every endpoint to decode JWT passed in every request.
-    Gets or creates the user based on the email in the JWT
+    Resolve an API token to its existing user, or authorise the browser's SSO identity.
+    Browser sign-in gets or creates the user based on the authorised email.
     Args:
         x_amzn_oidc_data: The incoming JWT from the auth provider, passed via the frontend app
     Returns:
         User: The user matching the username in the token
     """
+    if api_user is not None:
+        if has_fixed_data_retention(api_user.email) and api_user.data_retention_days != FIXED_RETENTION_DAYS:
+            api_user.data_retention_days = FIXED_RETENTION_DAYS
+            await session.commit()
+            await session.refresh(api_user)
+        return api_user
+
     authorization: str | None = x_amzn_oidc_data
 
     try:
@@ -46,7 +56,7 @@ async def get_current_user(
 
         updates = {User.email: User.email}  # no-op, just so RETURNING fires
         if has_fixed_data_retention(email):
-            updates[User.data_retention_days] = 30
+            updates[User.data_retention_days] = FIXED_RETENTION_DAYS
 
         stmt = (
             insert(User)
@@ -85,3 +95,13 @@ async def get_current_user(
 
 
 UserDep = Annotated[User, Depends(get_current_user)]
+
+
+async def get_browser_user(user: UserDep, api_user: ApiUserDep) -> User:
+    # A stolen API token must not be able to mint replacements or manage other credentials.
+    if api_user is not None:
+        raise HTTPException(403, "Manage API tokens through your signed-in account")
+    return user
+
+
+BrowserUserDep = Annotated[User, Depends(get_browser_user)]

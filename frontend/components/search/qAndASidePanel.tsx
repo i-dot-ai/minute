@@ -81,7 +81,7 @@ const QAndASidePanel = ({
     >
       <div className="flex items-start justify-between">
         <h2 className="govuk-heading-m !flex items-center gap-2">
-          {questionId ? (
+          {submittedTerm ? (
             <>
               <Wand2Icon className="size-5" />
               AI summary
@@ -97,7 +97,7 @@ const QAndASidePanel = ({
           Close
         </button>
       </div>
-      {questionId && (
+      {submittedTerm && (
         <>
           <p className="govuk-body-s">
             Query: <strong>{submittedTerm}</strong>
@@ -192,7 +192,7 @@ const QAndASidePanel = ({
 
       {pastQuestions.length > 0 && (
         <>
-          {questionId && (
+          {submittedTerm && (
             <h3 className="govuk-heading-s govuk-!-margin-top-9">
               Search history
             </h3>

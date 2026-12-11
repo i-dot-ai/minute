@@ -720,6 +720,154 @@ async def test_user_audit_log_returns_events_on_own_content(audit_fixture):
     assert entry["actor_user_id"] == str(audit_fixture["other"])
 
 
+async def _set_membership_active(user_id: uuid.UUID, org_id: uuid.UUID, *, active: bool) -> None:
+    async with AsyncSession(async_engine) as session:
+        membership = (
+            await session.exec(select(Membership).where(Membership.user_id == user_id, Membership.org_id == org_id))
+        ).first()
+        assert membership is not None
+        membership.is_active = active
+        session.add(membership)
+        await session.commit()
+
+
+async def _set_org_active(org_id: uuid.UUID, *, active: bool) -> None:
+    async with AsyncSession(async_engine) as session:
+        org = await session.get(Organisation, org_id)
+        assert org is not None
+        org.is_active = active
+        session.add(org)
+        await session.commit()
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_user_audit_log_shows_org_rows_while_member(audit_fixture):
+    """While the caller is an active member of the org, their org-stamped rows
+    appear in their activity log (alongside personal rows)."""
+    caller_email = get_user_info(None).email.lower()
+    # A row on the caller's own content, stamped with the org they're a member of.
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["org_transcription"],
+        access_basis=AccessBasis.OWN,
+        org_id=audit_fixture["org"],
+        resource_owner_user_id=audit_fixture["caller"],
+    )
+    # A personal row (no org) on the caller's own content.
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["own_transcription"],
+        access_basis=AccessBasis.OWN,
+        org_id=None,
+        resource_owner_user_id=audit_fixture["caller"],
+    )
+
+    async with get_test_client() as ac:
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 2
+    org_ids = {item["org_id"] for item in body["items"]}
+    assert org_ids == {str(audit_fixture["org"]), None}
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_user_audit_log_hides_org_rows_after_leaving(audit_fixture):
+    """Once the caller leaves the org (membership inactive), their org-stamped
+    rows drop out of their activity log, but personal rows remain - mirroring how
+    org content itself disappears from their view."""
+    caller_email = get_user_info(None).email.lower()
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["org_transcription"],
+        access_basis=AccessBasis.OWN,
+        org_id=audit_fixture["org"],
+        resource_owner_user_id=audit_fixture["caller"],
+    )
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["own_transcription"],
+        access_basis=AccessBasis.OWN,
+        org_id=None,
+        resource_owner_user_id=audit_fixture["caller"],
+    )
+
+    await _set_membership_active(audit_fixture["caller"], audit_fixture["org"], active=False)
+
+    async with get_test_client() as ac:
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    # Only the personal row survives.
+    assert body["total_count"] == 1
+    assert body["items"][0]["org_id"] is None
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_user_audit_log_hides_org_rows_when_org_archived(audit_fixture):
+    """An archived org is also a loss of access: the caller's rows stamped with it
+    drop out, personal rows remain."""
+    caller_email = get_user_info(None).email.lower()
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["org_transcription"],
+        access_basis=AccessBasis.OWN,
+        org_id=audit_fixture["org"],
+        resource_owner_user_id=audit_fixture["caller"],
+    )
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["own_transcription"],
+        access_basis=AccessBasis.OWN,
+        org_id=None,
+        resource_owner_user_id=audit_fixture["caller"],
+    )
+
+    # Membership stays active, but the org is archived.
+    await _set_org_active(audit_fixture["org"], active=False)
+
+    async with get_test_client() as ac:
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 1
+    assert body["items"][0]["org_id"] is None
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_user_audit_log_personal_rows_survive_with_no_memberships(audit_fixture):
+    """A caller with no active org memberships still sees their personal rows
+    (empty active-org set must not hide org_id IS NULL rows)."""
+    caller_email = get_user_info(None).email.lower()
+    await _seed_event(
+        actor_id=audit_fixture["caller"],
+        actor_email=caller_email,
+        resource_id=audit_fixture["own_transcription"],
+        access_basis=AccessBasis.OWN,
+        org_id=None,
+        resource_owner_user_id=audit_fixture["caller"],
+    )
+
+    await _set_membership_active(audit_fixture["caller"], audit_fixture["org"], active=False)
+
+    async with get_test_client() as ac:
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 1
+    assert body["items"][0]["org_id"] is None
+
+
 class _BoomSession:
     """A session wrapper whose ``commit`` always fails, to exercise the
     best-effort vs blocking paths of ``record_audit_event``."""

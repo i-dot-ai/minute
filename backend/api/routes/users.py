@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlmodel import select
+from sqlmodel import and_, col, or_, select
 
 from backend.api.dependencies import SQLSessionDep, UserDep
 from backend.api.repositories.audit import page_audit_log
@@ -190,5 +190,12 @@ async def list_user_audit_log(
     page_size: Annotated[int, Query(ge=1, le=100, description="Number of items per page")] = 20,
 ) -> PaginatedAuditLogResponse:
     """Paginated audit log of everything done to the caller's content, newest first."""
-    predicate = AuditLog.resource_owner_user_id == user.id
+    active_org_ids = [org.id for org, _roles, _perms in await active_member_orgs(session, user.id)]
+    predicate = and_(
+        AuditLog.resource_owner_user_id == user.id,
+        or_(
+            col(AuditLog.org_id).is_(None),
+            col(AuditLog.org_id).in_(active_org_ids),
+        ),
+    )
     return await page_audit_log(session, predicate, page, page_size)

@@ -106,8 +106,8 @@ async def _completed_transcription(session: AsyncSession, *, owner: User, org_id
 async def _seed_audit_events(
     session: AsyncSession, *, admin: User, colleague: User, own_tx: Transcription, org: Organisation
 ) -> None:
-    """Seed a spread of audit rows so the delete/expiry/edit/org-change/membership
-    states are visible without generating each event by hand.
+    """Seed a spread of audit rows so the create/delete/expiry/edit/org-change/
+    membership states are visible without generating each event by hand.
 
     Rows are inserted directly (not via ``record_audit_event``) so timestamps can
     be staggered. ``actor=None`` is a system actor (retention expiry): no actor_email,
@@ -221,6 +221,25 @@ async def _seed_audit_events(
         )
 
     rows = [
+        # CREATE: you create a meeting (one row per meeting-create). Grouped under
+        # the surviving own_tx so the live title shows under "Meeting".
+        _row(
+            actor=admin,
+            minutes_ago=180,
+            event_type=AuditEventType.CREATE,
+            access_basis=AccessBasis.OWN,
+            on=own_tx,
+        ),
+        # CREATE: an extra summary added to that meeting (resource_type=minute).
+        _row(
+            actor=admin,
+            minutes_ago=150,
+            event_type=AuditEventType.CREATE,
+            access_basis=AccessBasis.OWN,
+            on=own_tx,
+            resource_type=ResourceType.MINUTE,
+            resource_id=own_minute_id,
+        ),
         # DELETE: you delete your own content (OWN basis, no "(Admin)"); title
         # snapshotted so the "Meeting" column shows it struck through once gone.
         _row(
@@ -425,6 +444,8 @@ def _print_summary(
     print("     -> every audit-worthy event across the org (file-admin only)")
     print()
     print("Seeded audit rows (visible in the org + your activity logs):")
+    print("  - Created: a meeting (Transcription) + an extra summary (Minute),")
+    print("    grouped under the surviving meeting so the live title shows.")
     print("  - Deleted: OWN (struck-through snapshot title) + ANY ('(Admin)') + a")
     print("    legacy row with no snapshot (falls back to '-').")
     print("  - Expired: a 'System' actor retention deletion (struck-through title).")

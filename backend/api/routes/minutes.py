@@ -7,7 +7,12 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.api.dependencies import SQLSessionDep, UserDep
-from backend.api.dependencies.audit import authorize_resource_audited, delete_resource_audited, edit_resource_audited
+from backend.api.dependencies.audit import (
+    authorize_resource_audited,
+    create_resource_audited,
+    delete_resource_audited,
+    edit_resource_audited,
+)
 from backend.api.dependencies.authorization import authorize_resource
 from backend.utils import temporal
 from common.audit import AuditEventType
@@ -96,7 +101,7 @@ async def create_minute(
     transcription = await session.get(Transcription, transcription_id)
     if not transcription:
         raise HTTPException(404, "Not found")
-    await authorize_resource(session, user.id, transcription, Action.EDIT)
+    _, ownership, basis = await authorize_resource(session, user.id, transcription, Action.EDIT)
     if request.source_minute_id:
         source_minute = await session.get(Minute, request.source_minute_id)
         if not source_minute or source_minute.transcription_id != transcription_id:
@@ -129,9 +134,11 @@ async def create_minute(
         agenda=agenda,
         user_template_id=user_template_id,
     )
+    minute.transcription = transcription
     session.add(minute)
     minute_version = MinuteVersion(id=uuid.uuid4(), minute_id=minute.id)
     session.add(minute_version)
+    await create_resource_audited(session, user, minute, ownership, basis)
     await _start_generation(session, minute_version, minute, user.id)
     await session.refresh(minute_version)
     await session.refresh(minute)

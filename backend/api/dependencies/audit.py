@@ -177,6 +177,33 @@ async def edit_resource_audited(
     )
 
 
+async def create_resource_audited(
+    session: AsyncSession,
+    actor: User,
+    resource: AuthzResource,
+    ownership: ResourceOwnership,
+    access_basis: AccessBasis,
+    *,
+    extra_metadata: dict | None = None,
+) -> None:
+    """Log a CREATE audit event for new ``resource``."""
+    metadata = _resource_audit_metadata(resource)
+    if extra_metadata:
+        metadata.update(extra_metadata)
+    await record_audit_event(
+        session,
+        actor=actor,
+        event_type=AuditEventType.CREATE,
+        access_basis=access_basis,
+        org_id=ownership.org_id,
+        resource_type=ResourceType(type(resource).__tablename__),
+        resource_id=resource.id,
+        resource_owner_user_id=ownership.created_by_user_id,
+        metadata=metadata or None,
+        commit=False,
+    )
+
+
 async def record_org_audit_event(
     session: AsyncSession,
     *,

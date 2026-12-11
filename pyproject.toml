@@ -26,11 +26,11 @@ dependencies = [
     "jinja2>=3.1,<4",
     "sqlalchemy[asyncio]>=2.0.42,<3",
     "asyncpg>=0.30.0,<0.31",
-    "markdownify>=1.2.0,<2",
     "python-multipart>=0.0.20,<0.0.21",
     "i-dot-ai-utilities==0.7.2rc1",
     "nh3>=0.2.18,<0.3",
     "temporalio>=1.34.0,<2",
+    "beautifulsoup4>=4.13.3,<5",
 ]
 
 [tool.ruff]
@@ -70,7 +70,6 @@ dev = [
     "pytest-playwright>=0.5,<0.6",
     "diagrams>=0.24.1,<0.26",
     "ipykernel>=6.29.5,<7",
-    "beautifulsoup4>=4.13.3,<5",
 ]
 
 [tool.cruft]

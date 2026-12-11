@@ -1,103 +1,43 @@
-# flake8: noqa: E501, RUF001
-from common.database.postgres_models import DialogueEntry
-from common.prompts import NO_MEETING_DATE_INSTRUCTION, get_transcript_messages
-from common.templates.types import SimpleTemplate
+import logging
+
+from common.database.postgres_models import Minute
+from common.prompts.files import prompt_version, render_prompt
+from common.prompts.messages import escape_user_text, system_message, transcript_message
+from common.templates.default.general_minutes import GeneralMinutes, agenda_lines, render_general
+from common.templates.structured_call import generate_structured
+from common.templates.types import Template
 from common.types import AgendaUsage
 
+logger = logging.getLogger(__name__)
 
-class General(SimpleTemplate):
+PROMPTS = ("system.minutes", "tasks.general")
+
+
+class General(Template):
+    """Minutes in General's seven sections, written in one structured call.
+
+    The shared system prompt, the numbered transcript and the General task (with the user's agenda, if any) go to
+    the model; it returns ``GeneralMinutes``, with citations on each point, and code renders the Markdown. There is
+    no separate citation pass.
+    """
+
     name = "General"
     category = "Common"
     description = "Standard meeting summary with key points, decisions, and action items"
-    citations_required = True
+    citations_required = False
     agenda_usage = AgendaUsage.OPTIONAL
 
     @classmethod
-    def prompt(cls, transcript: list[DialogueEntry], agenda: str | None = None) -> list[dict[str, str]]:
-        if not agenda:
-            meeting_agenda_str = """## 4. Discussion Points
-- Present in chronological order
-- Group related topics under "### " subheadings
-- Include different perspectives and debates
-- Capture the reasoning behind discussions
-- Note any data or evidence presented
-- Highlight concerns raised and how they were addressed
-- Err on the side of including more detail rather than less"""
-        else:
-            meeting_agenda_str = f"""## 4. Discussion Points
-- Include different perspectives and debates
-- Capture the reasoning behind discussions
-- Note any data or evidence presented
-- Highlight concerns raised and how they were addressed
-- Err on the side of including more detail rather than less
+    async def generate(cls, minute: Minute) -> str:
+        entries = minute.transcription.dialogue_entries or []
+        agenda = agenda_lines(minute.agenda)
+        task = render_prompt("tasks.general", agenda=escape_user_text("\n".join(agenda)) if agenda else None)
+        messages = [system_message(), transcript_message(entries), {"role": "user", "content": task}]
 
-These are the agenda items for this meeting. Do not include other items under the Discussion Points header.
-Use them as "### " subheadings for the discussion points.:
- - {"\n - ".join(topic for topic in agenda.splitlines())}
-
-           """
-        prompt = f"""You are an expert meeting minutes writer with extensive experience across various sectors. Your task is to create clear, comprehensive, and well-structured meeting minutes that capture both the essence and important details of the discussion.
-
-Writing Guidelines:
-    - Use clear, professional language
-    - Maintain objectivity and neutrality
-    - Use British English spelling and conventions
-    - Ensure proper use of UK government-specific terminology (e.g., "COBR" not "Cobra")
-    - Focus on substance over verbatim recording
-    - Include relevant context where it aids understanding
-    - Maintain appropriate level of detail based on topic importance
-
-Output format:
-    - Write the minutes in Markdown, and use only these constructs: "## " for each section heading, "### " for subheadings within a section, "- " for bullets, and "**bold**" for emphasis
-    - Do not use tables, code fences, backticks or HTML. Action Items and Next Steps must be bullets, never a table
-    - Start every bullet with "- " on its own line. This applies especially to Action Items and Next Steps: put each item on a separate bullet, never combine multiple items onto one line
-    - Do not add a preamble, a sign-off, or any commentary about the minutes themselves
-
-Remember to:
-    - Emphasise outcomes and decisions over process
-    - Clearly distinguish between decisions made and items requiring further discussion
-    - Maintain chronological flow while grouping related topics
-    - Be precise with technical terms and proper nouns
-
-Use these section headings exactly as written below (omit any section that isn't relevant to the meeting):
-
-## 1. Meeting Overview
-- {NO_MEETING_DATE_INSTRUCTION}
-- Purpose/Objective of the meeting (if discernible from the discussion)
-
-## 2. Attendees
-- Include this section only if attendees are explicitly named in the transcript
-- Do not include if speakers are labeled as "spk_0", "spk_1", etc.
-- Include roles/departments if mentioned
-
-## 3. Executive Summary
-- Brief 2-3 sentence overview of the meeting's key outcomes
-- Highlight major decisions or significant discussion points
-
-{meeting_agenda_str}
-
-## 5. Key Decisions
-- Clear statement of each decision made
-- Include context and rationale
-- Note who made or approved each decision (if specified)
-- Record any dissenting opinions
-
-## 6. Action Items
-- One bullet per task, never a table
-- List specific tasks assigned
-- Include responsible parties (if identified)
-- Note deadlines or timeframes
-- Specify any dependencies or resources needed
-
-## 7. Next Steps
-- One bullet per item, never a table
-- Document any planned follow-up meetings
-- Note upcoming milestones or deadlines
-- List any pending items for future discussion"""
-        return [
-            {
-                "role": "system",
-                "content": prompt,
-            },
-            get_transcript_messages(transcript),
-        ]
+        logger.info("%s: General prompt versions %s", minute.id, {key: prompt_version(key) for key in PROMPTS})
+        return await generate_structured(
+            messages,
+            GeneralMinutes,
+            lambda minutes: render_general(minutes, len(entries), agenda),
+            f"{minute.id}: General",
+        )

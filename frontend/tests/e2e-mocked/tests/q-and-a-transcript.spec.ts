@@ -103,7 +103,7 @@ test.describe('moments', () => {
     await searchBox.press('Enter')
 
     await expect(panel.getByRole('heading', { name: 'Moments' })).toBeVisible()
-    await expect(panel.getByRole('listitem')).toHaveCount(2)
+    await expect(panel.getByRole('listitem')).toHaveCount(3)
     await expect(
       panel.getByRole('button', { name: 'Play from 00:00' })
     ).toBeVisible()
@@ -113,6 +113,21 @@ test.describe('moments', () => {
     await expect(
       panel.getByText(meeting1.dialogue_entries![1].text)
     ).toBeVisible()
+  })
+
+  test('clicking a moment quote jumps to that part of the transcript', async ({
+    page,
+  }) => {
+    const searchBox = page.getByLabel('Search or ask a question')
+    const panel = page.getByRole('complementary', { name: 'AI search results' })
+    await searchBox.fill('fridays')
+    await searchBox.press('Enter')
+
+    await panel
+      .getByRole('button', { name: meeting1.dialogue_entries![1].text })
+      .click()
+
+    await expect(page.locator('#entry-1')).toBeInViewport()
   })
 
   test('duplicate and out of range citations are dropped', async ({ page }) => {
@@ -133,7 +148,7 @@ test.describe('moments', () => {
     await searchBox.press('Enter')
 
     await expect(panel.getByText('One. Two. Three.')).toBeVisible()
-    await expect(panel.getByRole('listitem')).toHaveCount(1)
+    await expect(panel.getByRole('listitem')).toHaveCount(2)
     await expect(
       panel.getByRole('button', { name: 'Play from 00:17' })
     ).toBeVisible()
@@ -335,13 +350,12 @@ test.describe('question history', () => {
     await searchBox.press('Enter')
 
     await expect(historyLinks).toHaveCount(5)
-    await expect(historyLinks.first()).toHaveText('Past question 1')
+    await expect(historyLinks.first()).toHaveText('fridays')
     await expect(panel.getByText('10 Dec, 12:27').first()).toBeVisible()
-    await expect(panel.getByRole('link', { name: 'fridays' })).toBeHidden()
     await expect(panel.getByText('Failed question')).toBeHidden()
 
-    await panel.getByRole('button', { name: 'Show all (6)' }).click()
-    await expect(historyLinks).toHaveCount(6)
+    await panel.getByRole('button', { name: 'Show all (7)' }).click()
+    await expect(historyLinks).toHaveCount(7)
 
     await panel.getByRole('button', { name: 'Show fewer' }).click()
     await expect(historyLinks).toHaveCount(5)

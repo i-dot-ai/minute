@@ -55,8 +55,8 @@ const QAndASidePanel = ({
       )
     ),
   ]
-    .map((index) => dialogueEntries[index])
-    .filter(Boolean)
+    .map((index) => ({ index, entry: dialogueEntries[index] }))
+    .filter(({ entry }) => entry)
 
   const { data: history } = useQuery(
     listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions({
@@ -72,9 +72,7 @@ const QAndASidePanel = ({
     questionAnswer?.status === 'failed'
 
   const pastQuestions =
-    history?.items.filter(
-      (item) => item.id !== questionId && item.status !== 'failed'
-    ) ?? []
+    history?.items.filter((item) => item.status !== 'failed') ?? []
 
   return (
     <aside
@@ -129,7 +127,7 @@ const QAndASidePanel = ({
             <>
               <h3 className="govuk-heading-s">Moments</h3>
               <ul className="govuk-list border-t border-(--govuk-border-colour)">
-                {moments.map((entry) => (
+                {moments.map(({ index, entry }) => (
                   <li
                     key={entry.start_time}
                     className="govuk-!-padding-bottom-2 govuk-!-padding-top-2 flex items-start gap-4 border-b border-(--govuk-border-colour)"
@@ -151,9 +149,20 @@ const QAndASidePanel = ({
                         {formatTime(entry.start_time)}
                       </span>
                     )}
-                    <span className="line-clamp-3">
+                    <button
+                      type="button"
+                      className="govuk-link govuk-link--no-underline line-clamp-3 text-left text-(--govuk-link-colour)"
+                      onClick={() =>
+                        document
+                          .getElementById(`entry-${index}`)
+                          ?.scrollIntoView({
+                            block: 'center',
+                            behavior: 'smooth',
+                          })
+                      }
+                    >
                       &ldquo;{entry.text}&rdquo;
-                    </span>
+                    </button>
                   </li>
                 ))}
               </ul>

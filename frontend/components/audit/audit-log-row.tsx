@@ -41,10 +41,10 @@ function shortDateTime(value: string): string {
 }
 
 function actorDetails(entry: AuditLogEntry) {
-  const email = entry.actor_email ?? null
-  const base = entry.actor_display_name ?? email ?? '—'
+  const base = entry.actor_display_name ?? entry.actor_email ?? '—'
   const name = entry.access_basis === 'any' ? `${base} (Admin)` : base
-  return { name, email }
+  const email = entry.actor_display_name ? entry.actor_email : null
+  return { name, email: email }
 }
 
 export function AuditLogRow({

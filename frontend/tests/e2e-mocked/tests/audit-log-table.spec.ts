@@ -98,9 +98,9 @@ test('a user with no display name falls back to their email as the name', async 
   page,
 }) => {
   await page.goto('/users/me/audit-log')
-  // Row 2 has no display_name, so the email is the name line; the email line is
-  // always shown too, so it appears on both lines of that row.
-  await expect(page.getByText('me@department.gov.uk')).toHaveCount(2)
+  // Row 2 has no display_name, so the email becomes the name (title) line - and
+  // only that line, since it isn't repeated as a subtitle beneath itself.
+  await expect(page.getByText('me@department.gov.uk')).toHaveCount(1)
 })
 
 test('long content is truncated with the full value kept in a title tooltip', async ({

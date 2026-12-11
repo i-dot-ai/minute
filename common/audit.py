@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 AUDIT_DEDUP_WINDOW = timedelta(minutes=20)
 
 # How long an exceptional-access grant stays active.
-AUDIT_GRANT_TTL = timedelta(minutes=20)
+AUDIT_GRANT_TTL = timedelta(days=3)
 
 
 class AuditEventType(StrEnum):

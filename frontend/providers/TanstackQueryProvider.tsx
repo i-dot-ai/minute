@@ -1,12 +1,37 @@
 'use client'
 
 import { API_PROXY_PATH } from '@/lib/api-proxy-path'
-import { client } from '@/lib/client/client.gen'
+import { client as SDKClient } from '@/lib/client/client.gen'
+import { httpStatusOf } from '@/lib/http-status'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode } from 'react'
-const queryClient = new QueryClient()
 
-client.setConfig({ baseUrl: API_PROXY_PATH })
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // 4xx responses are client errors, retrying them is pointless and just
+      // adds latency, only retry 5xx / network failures.
+      retry: (failureCount, error) => {
+        const status = httpStatusOf(error)
+        if (status !== undefined && status >= 400 && status < 500) {
+          return false
+        }
+        return failureCount < 3
+      },
+    },
+  },
+})
+
+SDKClient.setConfig({ baseUrl: API_PROXY_PATH })
+
+// Stamp the HTTP status onto thrown errors (the SDK otherwise throws just the
+// parsed body) so the query retry policy above can reason about it.
+SDKClient.interceptors.error.use((error, response) => {
+  if (error && typeof error === 'object' && response) {
+    ;(error as Record<string, unknown>).__status = response.status
+  }
+  return error
+})
 
 export const TanstackQueryProvider = ({
   children,

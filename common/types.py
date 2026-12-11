@@ -3,10 +3,11 @@ from datetime import datetime
 from enum import StrEnum, auto
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, computed_field
 
-from common.authz import Permission, RoleName
-from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, TemplateType
+from common.audit import AuditEventType
+from common.authz import AccessBasis, Permission, RoleName
+from common.database.postgres_models import ContentSource, DialogueEntry, JobStatus, ResourceType, TemplateType
 
 
 class TranscriptionListFilter(StrEnum):
@@ -86,6 +87,64 @@ class PaginatedTranscriptionSearchResponse(BaseModel):
     page: int
     page_size: int
     total_pages: int
+
+
+class AuditLogEntry(BaseModel):
+    """A single audit log record."""
+
+    id: uuid.UUID
+    created_datetime: datetime
+    org_id: uuid.UUID | None = None
+    actor_user_id: uuid.UUID | None = None
+    actor_display_name: str | None = None
+    event_type: AuditEventType
+    resource_type: ResourceType | None = None
+    resource_id: uuid.UUID | None = None
+    resource_owner_user_id: uuid.UUID | None = None
+    metadata: dict = Field(default_factory=dict)
+    transcription_title: str | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def actor_email(self) -> str | None:
+        """The acting user's email, snapshotted at write time."""
+        value = self.metadata.get("actor_email")
+        return value if isinstance(value, str) else None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def access_basis(self) -> AccessBasis | None:
+        """Whether the actor reached their own content (own) or another's (any)."""
+        value = self.metadata.get("access_basis")
+        return AccessBasis(value) if value in tuple(AccessBasis) else None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def reason(self) -> str | None:
+        """Justification, present only for privileged (any) access."""
+        value = self.metadata.get("reason")
+        return value if isinstance(value, str) else None
+
+
+class PaginatedAuditLogResponse(BaseModel):
+    items: list[AuditLogEntry]
+    total_count: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class AuditAccessScope(BaseModel):
+    """Identifies the content an access grant applies to."""
+
+    type: ResourceType
+    id: uuid.UUID
+    action: str
+
+
+class AuditAccessGrantRequest(BaseModel):
+    scope: AuditAccessScope
+    reason: str
 
 
 class TranscriptionCreateRequest(BaseModel):

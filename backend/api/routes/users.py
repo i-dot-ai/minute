@@ -1,9 +1,12 @@
-from fastapi import APIRouter, HTTPException
-from sqlmodel import select
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
+from sqlmodel import and_, col, or_, select
 
 from backend.api.dependencies import SQLSessionDep, UserDep
+from backend.api.repositories.audit import page_audit_log
 from common.authz import active_member_orgs, context_permissions
-from common.database.postgres_models import User, UserTemplate
+from common.database.postgres_models import AuditLog, User, UserTemplate
 from common.services.template_manager import TemplateManager
 from common.services.user_details import display_name_from_email, has_fixed_data_retention
 from common.settings import get_settings, get_structured_logger
@@ -13,6 +16,7 @@ from common.types import (
     MyOrg,
     MyOrgsResponse,
     MyPermissionsResponse,
+    PaginatedAuditLogResponse,
     SetDefaultTemplateRequest,
     SetDisplayNameRequest,
 )
@@ -176,3 +180,22 @@ async def update_default_template(
     logger.info("Updated default template")
 
     return _user_response(user)
+
+
+@users_router.get("/users/me/audit-log", response_model=PaginatedAuditLogResponse)
+async def list_user_audit_log(
+    session: SQLSessionDep,
+    user: UserDep,
+    page: Annotated[int, Query(ge=1, description="Page number (starts from 1)")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, description="Number of items per page")] = 20,
+) -> PaginatedAuditLogResponse:
+    """Paginated audit log of everything done to the caller's content, newest first."""
+    active_org_ids = [org.id for org, _roles, _perms in await active_member_orgs(session, user.id)]
+    predicate = and_(
+        AuditLog.resource_owner_user_id == user.id,
+        or_(
+            col(AuditLog.org_id).is_(None),
+            col(AuditLog.org_id).in_(active_org_ids),
+        ),
+    )
+    return await page_audit_log(session, predicate, page, page_size)

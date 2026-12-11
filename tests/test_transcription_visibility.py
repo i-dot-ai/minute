@@ -19,6 +19,7 @@ from common.auth import get_user_info
 from common.authz import RoleName
 from common.database.postgres_database import async_engine
 from common.database.postgres_models import (
+    AuditLog,
     JobStatus,
     Membership,
     Minute,
@@ -36,6 +37,8 @@ async def _cleanup(data: dict) -> None:
     tx_ids = [v for k, v in data.items() if k.startswith("tx_")]
     org_ids = [v for k, v in data.items() if k.startswith("org_")]
     async with AsyncSession(async_engine) as session:
+        for tx_id in tx_ids:
+            await session.exec(delete(AuditLog).where(AuditLog.event_metadata["transcription_id"].astext == str(tx_id)))
         minute_ids = (
             await session.exec(select(Minute.id).where(Minute.transcription_id.in_(tx_ids)))  # type: ignore[attr-defined]
         ).all()
@@ -181,11 +184,16 @@ async def test_member_can_read_own_org_file(setup):
 @pytest.mark.asyncio(loop_scope="session")
 async def test_file_admin_can_read_but_not_edit_or_delete_others_org_file(setup):
     await _promote_caller_to_file_admin(setup["caller_membership_a"])
+    tx_id = setup["tx_other_org_a"]
+    grant = {"scope": {"type": "transcription", "id": str(tx_id), "action": "read"}, "reason": "oversight"}
     async with get_test_client() as ac:
-        read = await ac.get(f"/transcriptions/{setup['tx_other_org_a']}")
-        edit = await ac.patch(f"/transcriptions/{setup['tx_other_org_a']}", json={"title": "hijack"})
-        remove = await ac.delete(f"/transcriptions/{setup['tx_other_org_a']}")
-    assert read.status_code == 200  # read.any
+        read_no_reason = await ac.get(f"/transcriptions/{tx_id}")
+        await ac.post(f"/organisations/{setup['org_a']}/audit-access-grants", json=grant)
+        read = await ac.get(f"/transcriptions/{tx_id}")
+        edit = await ac.patch(f"/transcriptions/{tx_id}", json={"title": "hijack"})
+        remove = await ac.delete(f"/transcriptions/{tx_id}")
+    assert read_no_reason.status_code == 403  # read.any, but reason required
+    assert read.status_code == 200  # read.any with a recorded grant
     assert edit.status_code == 404  # no edit.any
     assert remove.status_code == 404  # no delete.any
 
@@ -232,8 +240,14 @@ async def test_minute_version_read_follows_parent_transcription(setup):
 @pytest.mark.asyncio(loop_scope="session")
 async def test_file_admin_reads_others_minute_but_cannot_delete(setup):
     await _promote_caller_to_file_admin(setup["caller_membership_a"])
+    # The grant is keyed on the parent transcription; it covers the minute.
+    tx_id = setup["tx_other_org_a"]
+    grant = {"scope": {"type": "transcription", "id": str(tx_id), "action": "read"}, "reason": "oversight"}
     async with get_test_client() as ac:
+        read_no_reason = await ac.get(f"/minutes/{setup['minute_tx_other_org_a']}")
+        await ac.post(f"/organisations/{setup['org_a']}/audit-access-grants", json=grant)
         read = await ac.get(f"/minutes/{setup['minute_tx_other_org_a']}")
         delete_minute = await ac.delete(f"/minutes/{setup['minute_tx_other_org_a']}")
+    assert read_no_reason.status_code == 403
     assert read.status_code == 200
     assert delete_minute.status_code == 404

@@ -20,6 +20,7 @@ import {
   toMeetingTime,
 } from '@/components/audio/meeting-time-field'
 import { useRenameTranscription } from '@/components/recent-meetings/rename-transcription'
+import { NotFoundError } from '@/components/not-found-error'
 import { useGenerateSummaryFromMinute } from '@/hooks/use-generate-summary-from-minute'
 import { useSaveMeetingTime } from '@/hooks/use-save-meeting-time'
 import { useSaveTranscription } from '@/hooks/use-save-transcription'
@@ -50,7 +51,11 @@ export default function SummaryPage({
   params: Promise<{ transcriptionId: string; minuteId: string }>
 }) {
   const { transcriptionId, minuteId } = use(params)
-  const { data: transcription, isLoading } = useQuery({
+  const {
+    data: transcription,
+    isLoading,
+    error,
+  } = useQuery({
     ...getTranscriptionTranscriptionsTranscriptionIdGetOptions({
       path: { transcription_id: transcriptionId },
     }),
@@ -189,30 +194,34 @@ export default function SummaryPage({
 
   if (isLoading) {
     return (
-      <div className="govuk-width-container govuk-!-padding-top-4 govuk-width-container--with-secondary-nav">
-        <div className="flex items-center gap-2">
-          <Loader2 className="animate-spin" />
-          <p className="govuk-body govuk-!-margin-bottom-0">Loading...</p>
+      <div className="govuk-main-wrapper govuk-width-container govuk-width-container--with-secondary-nav">
+        <div className="govuk-grid-row">
+          <div className="govuk-grid-column-full">
+            <div className="flex items-center gap-2">
+              <Loader2 className="animate-spin" />
+              <p className="govuk-body govuk-!-margin-bottom-0">Loading...</p>
+            </div>
+          </div>
         </div>
       </div>
     )
   }
 
-  if (!transcription) {
+  if (error || !transcription) {
     return (
-      <>
-        <h1 className="govuk-heading-l govuk-!-margin-bottom-2">
-          404 - Transcription not found
-        </h1>
-        <p className="govuk-body">
-          The transcription you are looking for does not exist.
-        </p>
-        <div className="govuk-button-group">
-          <Link href="/transcriptions" className="govuk-button">
-            Back to transcriptions
-          </Link>
+      <div className="govuk-main-wrapper govuk-width-container govuk-width-container--with-secondary-nav">
+        <div className="govuk-grid-row">
+          <div className="govuk-grid-column-full">
+            <NotFoundError
+              error={error}
+              title="404 - Transcription not found"
+              message="The transcription you are looking for does not exist."
+              backLink="/transcriptions"
+              backLinkText="Back to transcriptions"
+            />
+          </div>
         </div>
-      </>
+      </div>
     )
   }
 
@@ -437,7 +446,12 @@ export default function SummaryPage({
             </>
           )}
           {!minute ? (
-            <p className="govuk-body">Summary not found.</p>
+            <NotFoundError
+              title="404 - Summary not found"
+              message="The summary you are looking for does not exist."
+              backLink={`/transcriptions/${transcriptionId}`}
+              backLinkText="Back to transcription"
+            />
           ) : (
             <>
               <div className="govuk-grid-row">

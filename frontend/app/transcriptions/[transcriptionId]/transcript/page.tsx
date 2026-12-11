@@ -6,6 +6,7 @@ import { DialogueEntryForm } from '@/types/transcriptions'
 import { ExportTranscriptDialog } from '@/app/transcriptions/[transcriptionId]/TranscriptionTab/ExportTranscriptDialog'
 import { formatTime } from '@/components/audio/audio-player'
 import { ProcessingCard } from '@/components/processing-card'
+import { NotFoundError } from '@/components/not-found-error'
 import {
   formatMeetingTime,
   MeetingTime,
@@ -54,7 +55,11 @@ export default function TranscriptPage({
 }) {
   const { transcriptionId } = use(params)
   const router = useRouter()
-  const { data: transcription, isLoading } = useQuery({
+  const {
+    data: transcription,
+    isLoading,
+    error,
+  } = useQuery({
     ...getTranscriptionTranscriptionsTranscriptionIdGetOptions({
       path: { transcription_id: transcriptionId },
     }),
@@ -314,22 +319,18 @@ export default function TranscriptPage({
     )
   }
 
-  if (!transcription) {
+  if (error || !transcription) {
     return (
       <div className="govuk-main-wrapper govuk-width-container govuk-width-container--with-secondary-nav">
         <div className="govuk-grid-row">
           <div className="govuk-grid-column-full">
-            <h1 className="govuk-heading-l govuk-!-margin-bottom-2">
-              404 - Transcription not found
-            </h1>
-            <p className="govuk-body">
-              The transcription you are looking for does not exist.
-            </p>
-            <div className="govuk-button-group">
-              <Link href="/transcriptions" className="govuk-button">
-                Back to transcriptions
-              </Link>
-            </div>
+            <NotFoundError
+              error={error}
+              title="404 - Transcription not found"
+              message="The transcription you are looking for does not exist."
+              backLink="/transcriptions"
+              backLinkText="Back to transcriptions"
+            />
           </div>
         </div>
       </div>

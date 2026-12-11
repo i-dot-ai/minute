@@ -1,4 +1,5 @@
 'use client'
+
 import { DownloadButton } from '@/components/download-button'
 import { useRenameTranscription } from '@/components/recent-meetings/rename-transcription'
 import {
@@ -12,6 +13,7 @@ import {
   NO_SPEECH_MESSAGE,
 } from '@/lib/transcription-error'
 import { ProcessingCard } from '@/components/processing-card'
+import { NotFoundError } from '@/components/not-found-error'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Pencil, Save } from 'lucide-react'
 import Link from 'next/link'
@@ -20,7 +22,11 @@ import { useEffect, useState } from 'react'
 
 export default function TranscriptionPage() {
   const { transcriptionId } = useParams<{ transcriptionId: string }>()
-  const { data: transcription, isLoading } = useQuery({
+  const {
+    data: transcription,
+    isLoading,
+    error,
+  } = useQuery({
     ...getTranscriptionTranscriptionsTranscriptionIdGetOptions({
       path: { transcription_id: transcriptionId },
     }),
@@ -85,7 +91,7 @@ export default function TranscriptionPage() {
     )
   }
 
-  if (!transcription) {
+  if (error || !transcription) {
     return (
       <div className="govuk-!-padding-top-4 govuk-width-container govuk-width-container--with-secondary-nav">
         <nav className="govuk-breadcrumbs" aria-label="Breadcrumb">
@@ -97,17 +103,13 @@ export default function TranscriptionPage() {
             </li>
           </ol>
         </nav>
-        <h1 className="govuk-heading-l govuk-!-margin-bottom-2">
-          404 - Transcription not found
-        </h1>
-        <p className="govuk-body">
-          The transcription you are looking for does not exist.
-        </p>
-        <div className="govuk-button-group">
-          <Link href="/transcriptions" className="govuk-button">
-            Back to transcriptions
-          </Link>
-        </div>
+        <NotFoundError
+          error={error}
+          title="404 - Transcription not found"
+          message="The transcription you are looking for does not exist."
+          backLink="/transcriptions"
+          backLinkText="Back to transcriptions"
+        />
       </div>
     )
   }

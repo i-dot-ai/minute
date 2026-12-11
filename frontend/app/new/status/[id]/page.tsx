@@ -6,6 +6,10 @@ import {
   listMinuteVersionsMinutesMinuteIdVersionsGetOptions,
   listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetOptions,
 } from '@/lib/client/@tanstack/react-query.gen'
+import type {
+  SingleRecording,
+  TranscriptionGetResponse,
+} from '@/lib/client/types.gen'
 import { DownloadButton } from '@/components/download-button'
 import { NewMinuteDialog } from '@/app/transcriptions/[transcriptionId]/MinuteTab/NewMinuteDialog'
 import { RetryTranscriptionDialog } from '@/components/audio/retry-transcription-dialog'
@@ -13,8 +17,9 @@ import { DeleteTranscriptionButton } from '@/components/recent-meetings/delete-t
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Check, X } from 'lucide-react'
 import Link from 'next/link'
-import { use, useEffect, useRef, useState } from 'react'
+import { Ref, use, useEffect, useRef, useState } from 'react'
 import { ProcessingCard } from '@/components/processing-card'
+import { NotFoundError } from '@/components/not-found-error'
 import { useNow } from '@/hooks/use-now'
 import {
   getIsStalled,
@@ -31,13 +36,19 @@ import {
 
 const GENERATING_STATUSES = ['awaiting_start', 'in_progress']
 
+type ResultState = 'processing' | 'failed' | 'done'
+
 export default function RecordStatusPage({
   params,
 }: {
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
-  const { data: transcription, isLoading } = useQuery({
+  const {
+    data: transcription,
+    isLoading,
+    error,
+  } = useQuery({
     ...getTranscriptionTranscriptionsTranscriptionIdGetOptions({
       path: { transcription_id: id },
     }),
@@ -153,6 +164,86 @@ export default function RecordStatusPage({
     headingRef.current?.focus()
   }, [])
 
+  if (isLoading) {
+    return (
+      <StatusPageWrapper headingRef={headingRef}>
+        <div className="govuk-grid-row">
+          <div className="govuk-grid-column-full">
+            <div className="flex items-center gap-2">
+              <Loader2 className="animate-spin" />
+              <p className="govuk-body govuk-!-margin-bottom-0">Loading...</p>
+            </div>
+          </div>
+        </div>
+      </StatusPageWrapper>
+    )
+  }
+
+  if (error || !transcription) {
+    return (
+      <StatusPageWrapper headingRef={headingRef}>
+        <div className="govuk-grid-row">
+          <div className="govuk-grid-column-full">
+            <NotFoundError
+              error={error}
+              title="404 - Transcription not found"
+              message="The transcription you are looking for does not exist."
+              backLink="/transcriptions"
+              backLinkText="View transcriptions"
+            />
+          </div>
+        </div>
+      </StatusPageWrapper>
+    )
+  }
+
+  const resultState: ResultState = isProcessing
+    ? 'processing'
+    : isFailed
+      ? 'failed'
+      : 'done'
+
+  return (
+    <StatusPageWrapper headingRef={headingRef} transcription={transcription}>
+      {recordingUrl && (
+        <RecordingPlayer
+          recordings={recordings}
+          recordingUrl={recordingUrl}
+          onDuration={setAudioDurationSec}
+        />
+      )}
+      {resultState === 'processing' && (
+        <ProcessingCard
+          className="govuk-!-margin-top-5"
+          heading={transcriptionDone ? 'Generating summary' : 'Transcribing'}
+          remainingMinutes={remainingMinutes}
+          isStalled={isStalled}
+        />
+      )}
+      {resultState === 'failed' && (
+        <FailedResult
+          transcriptionId={id}
+          transcriptionDone={transcriptionDone}
+          agenda={minutes[0]?.agenda ?? undefined}
+          hasRecording={!!recordings[0]}
+        />
+      )}
+      {resultState === 'done' && (
+        <ReadyResult transcriptionId={id} noSpeech={noSpeech} />
+      )}
+    </StatusPageWrapper>
+  )
+}
+
+function StatusPageWrapper({
+  headingRef,
+  transcription,
+  children,
+}: {
+  headingRef: Ref<HTMLHeadingElement>
+  transcription?: TranscriptionGetResponse
+  children: React.ReactNode
+}) {
   return (
     <div className="govuk-width-container govuk-main-wrapper">
       <div className="govuk-grid-row">
@@ -179,137 +270,130 @@ export default function RecordStatusPage({
           )}
         </div>
       </div>
-      {isLoading ? (
-        <div className="govuk-grid-row">
-          <div className="govuk-grid-column-full">
-            <div className="flex items-center gap-2">
-              <Loader2 className="animate-spin" />
-              <p className="govuk-body govuk-!-margin-bottom-0">Loading...</p>
-            </div>
-          </div>
-        </div>
-      ) : !transcription ? (
-        <div className="govuk-grid-row">
-          <div className="govuk-grid-column-full">
-            <p className="govuk-body">Transcription not found.</p>
-            <div className="govuk-button-group govuk-!-margin-top-5">
-              <Link href="/transcriptions" className="govuk-button">
-                View transcriptions
-              </Link>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <>
-          {recordingUrl && (
-            <>
-              <div className="govuk-grid-row govuk-!-margin-top-5">
-                <div className="govuk-grid-column-one-half">
-                  <audio
-                    controls
-                    src={recordingUrl}
-                    className="w-full"
-                    onLoadedMetadata={(e) => {
-                      const d = e.currentTarget.duration
-                      if (Number.isFinite(d)) setAudioDurationSec(d)
-                    }}
-                  />
-                </div>
-                <div className="govuk-grid-column-one-half">
-                  <div className="govuk-button-group govuk-!-margin-bottom-0 govuk-!-margin-top-1">
-                    <DownloadButton recordings={recordings} />
-                    <Link
-                      href="/"
-                      className="govuk-button govuk-button--secondary"
-                    >
-                      Record another meeting
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-          {isProcessing ? (
-            <ProcessingCard
-              className="govuk-!-margin-top-5"
-              heading={
-                transcriptionDone ? 'Generating summary' : 'Transcribing'
-              }
-              remainingMinutes={remainingMinutes}
-              isStalled={isStalled}
-            />
-          ) : (
-            <div className="govuk-!-padding-5 govuk-!-padding-top-8 govuk-!-margin-top-5 bg-(--govuk-surface-background-colour)">
-              {isFailed ? (
-                <>
-                  <div className="govuk-!-margin-bottom-4 inline-flex items-center gap-2">
-                    <X className="size-4 text-(--govuk-error-colour)" />
-                    <h2 className="govuk-heading-m govuk-!-margin-bottom-0">
-                      Failed to process
-                    </h2>
-                  </div>
-                  <p className="govuk-body">
-                    The recording is safe, only the transcription failed.
-                  </p>
+      {children}
+    </div>
+  )
+}
 
-                  <p className="govuk-body">
-                    {getTranscriptionErrorMessage()}
-                    <Link href="/support" className="govuk-link">
-                      contact support
-                    </Link>
-                    .
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="inline-flex items-center gap-2">
-                    <Check className="size-4 text-[#0f7a52]" />
-                    <h2 className="govuk-heading-m govuk-!-margin-bottom-0">
-                      {noSpeech ? 'No speech detected' : 'Ready'}
-                    </h2>
-                  </div>
-                  <p className="govuk-body govuk-!-margin-top-3">
-                    {noSpeech
-                      ? NO_SPEECH_MESSAGE
-                      : 'View and edit the transcription and summary at any time.'}
-                  </p>
-                </>
-              )}
-              <div className="govuk-button-group govuk-!-margin-top-6">
-                {isFailed ? (
-                  <>
-                    {transcriptionDone ? (
-                      <NewMinuteDialog
-                        transcriptionId={id}
-                        agenda={minutes[0]?.agenda ?? undefined}
-                        buttonLabel="Try again"
-                        buttonClassName="govuk-button"
-                      />
-                    ) : (
-                      recordings[0] && (
-                        <RetryTranscriptionDialog
-                          transcriptionId={id}
-                          agenda={minutes[0]?.agenda ?? undefined}
-                        />
-                      )
-                    )}
-                    <Link
-                      href={`/transcriptions/${id}`}
-                      className="govuk-button govuk-button--secondary"
-                    >
-                      View details
-                    </Link>
-                  </>
-                ) : (
-                  <Link href={`/transcriptions/${id}`} className="govuk-button">
-                    {noSpeech ? 'View recording' : 'View transcription'}
-                  </Link>
-                )}
-              </div>
-            </div>
-          )}
-        </>
-      )}
+function RecordingPlayer({
+  recordings,
+  recordingUrl,
+  onDuration,
+}: {
+  recordings: SingleRecording[]
+  recordingUrl: string
+  onDuration: (durationSec: number) => void
+}) {
+  return (
+    <div className="govuk-grid-row govuk-!-margin-top-5">
+      <div className="govuk-grid-column-one-half">
+        <audio
+          controls
+          src={recordingUrl}
+          className="w-full"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration
+            if (Number.isFinite(d)) onDuration(d)
+          }}
+        />
+      </div>
+      <div className="govuk-grid-column-one-half">
+        <div className="govuk-button-group govuk-!-margin-bottom-0 govuk-!-margin-top-1">
+          <DownloadButton recordings={recordings} />
+          <Link href="/" className="govuk-button govuk-button--secondary">
+            Record another meeting
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function FailedResult({
+  transcriptionId,
+  transcriptionDone,
+  agenda,
+  hasRecording,
+}: {
+  transcriptionId: string
+  transcriptionDone: boolean
+  agenda?: string
+  hasRecording: boolean
+}) {
+  return (
+    <div className="govuk-!-padding-5 govuk-!-padding-top-8 govuk-!-margin-top-5 bg-(--govuk-surface-background-colour)">
+      <div className="govuk-!-margin-bottom-4 inline-flex items-center gap-2">
+        <X className="size-4 text-(--govuk-error-colour)" />
+        <h2 className="govuk-heading-m govuk-!-margin-bottom-0">
+          Failed to process
+        </h2>
+      </div>
+      <p className="govuk-body">
+        The recording is safe, only the transcription failed.
+      </p>
+
+      <p className="govuk-body">
+        {getTranscriptionErrorMessage()}
+        <Link href="/support" className="govuk-link">
+          contact support
+        </Link>
+        .
+      </p>
+      <div className="govuk-button-group govuk-!-margin-top-6">
+        {transcriptionDone ? (
+          <NewMinuteDialog
+            transcriptionId={transcriptionId}
+            agenda={agenda}
+            buttonLabel="Try again"
+            buttonClassName="govuk-button"
+          />
+        ) : (
+          hasRecording && (
+            <RetryTranscriptionDialog
+              transcriptionId={transcriptionId}
+              agenda={agenda}
+            />
+          )
+        )}
+        <Link
+          href={`/transcriptions/${transcriptionId}`}
+          className="govuk-button govuk-button--secondary"
+        >
+          View details
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+function ReadyResult({
+  transcriptionId,
+  noSpeech,
+}: {
+  transcriptionId: string
+  noSpeech: boolean
+}) {
+  return (
+    <div className="govuk-!-padding-5 govuk-!-padding-top-8 govuk-!-margin-top-5 bg-(--govuk-surface-background-colour)">
+      <div className="inline-flex items-center gap-2">
+        <Check className="size-4 text-[#0f7a52]" />
+        <h2 className="govuk-heading-m govuk-!-margin-bottom-0">
+          {noSpeech ? 'No speech detected' : 'Ready'}
+        </h2>
+      </div>
+      <p className="govuk-body govuk-!-margin-top-3">
+        {noSpeech
+          ? NO_SPEECH_MESSAGE
+          : 'View and edit the transcription and summary at any time.'}
+      </p>
+      <div className="govuk-button-group govuk-!-margin-top-6">
+        <Link
+          href={`/transcriptions/${transcriptionId}`}
+          className="govuk-button"
+        >
+          {noSpeech ? 'View recording' : 'View transcription'}
+        </Link>
+      </div>
     </div>
   )
 }

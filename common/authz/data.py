@@ -15,6 +15,8 @@ class Permission(StrEnum):
     FILE_DELETE_OWN = "file.delete.own"
     FILE_EXPORT_OWN = "file.export.own"
     FILE_READ_ANY = "file.read.any"
+    AUDITLOG_VIEW_OWN = "auditlog.view.own"
+    AUDITLOG_VIEW_ANY = "auditlog.view.any"
     MEMBERSHIP_MANAGE = "membership.manage"
     ORG_CREATE = "org.create"
     ORG_READ = "org.read"
@@ -30,6 +32,13 @@ class RoleName(StrEnum):
     SERVICE_OWNER = "service_owner"
 
 
+class AccessBasis(StrEnum):
+    """How an actor was authorised for an action."""
+
+    OWN = "own"
+    ANY = "any"
+
+
 ROLE_PERMISSIONS: dict[RoleName, frozenset[Permission]] = {
     RoleName.PERSONAL_DEFAULT: frozenset(
         {
@@ -38,6 +47,7 @@ ROLE_PERMISSIONS: dict[RoleName, frozenset[Permission]] = {
             Permission.FILE_EDIT_OWN,
             Permission.FILE_DELETE_OWN,
             Permission.FILE_EXPORT_OWN,
+            Permission.AUDITLOG_VIEW_OWN,
         }
     ),
     RoleName.MEMBER: frozenset(
@@ -48,9 +58,10 @@ ROLE_PERMISSIONS: dict[RoleName, frozenset[Permission]] = {
             Permission.FILE_EDIT_OWN,
             Permission.FILE_DELETE_OWN,
             Permission.FILE_EXPORT_OWN,
+            Permission.AUDITLOG_VIEW_OWN,
         }
     ),
-    RoleName.FILE_ADMIN: frozenset({Permission.FILE_READ_ANY}),
+    RoleName.FILE_ADMIN: frozenset({Permission.FILE_READ_ANY, Permission.AUDITLOG_VIEW_ANY}),
     RoleName.PERMISSIONS_ADMIN: frozenset(
         {Permission.MEMBERSHIP_MANAGE, Permission.ORG_UPDATE, Permission.ORG_ARCHIVE}
     ),

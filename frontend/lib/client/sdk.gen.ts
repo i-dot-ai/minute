@@ -12,6 +12,9 @@ import type {
   ArchiveOrgOrganisationsOrgIdDeleteData,
   ArchiveOrgOrganisationsOrgIdDeleteErrors,
   ArchiveOrgOrganisationsOrgIdDeleteResponses,
+  CreateAuditAccessGrantData,
+  CreateAuditAccessGrantErrors,
+  CreateAuditAccessGrantResponses,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostData,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostErrors,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostResponses,
@@ -106,12 +109,21 @@ import type {
   ListOrganisationsOrganisationsGetData,
   ListOrganisationsOrganisationsGetErrors,
   ListOrganisationsOrganisationsGetResponses,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetData,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
+  ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses,
   ListOrgMembersOrganisationsOrgIdMembersGetData,
   ListOrgMembersOrganisationsOrgIdMembersGetErrors,
   ListOrgMembersOrganisationsOrgIdMembersGetResponses,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
+  ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
   ListTranscriptionsTranscriptionsGetData,
   ListTranscriptionsTranscriptionsGetErrors,
   ListTranscriptionsTranscriptionsGetResponses,
+  ListUserAuditLogUsersMeAuditLogGetData,
+  ListUserAuditLogUsersMeAuditLogGetErrors,
+  ListUserAuditLogUsersMeAuditLogGetResponses,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteData,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteErrors,
   RemoveMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDeleteResponses,
@@ -364,6 +376,24 @@ export const saveTranscriptionTranscriptionsTranscriptionIdPatch = <
   })
 
 /**
+ * List Transcription Audit Log
+ *
+ * Paginated audit log for a transcription and its child resources, newest first.
+ */
+export const listTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGet =
+  <ThrowOnError extends boolean = false>(
+    options: Options<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetData,
+      ThrowOnError
+    >
+  ) =>
+    (options.client ?? client).get<
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetResponses,
+      ListTranscriptionAuditLogTranscriptionsTranscriptionIdAuditLogGetErrors,
+      ThrowOnError
+    >({ url: '/transcriptions/{transcription_id}/audit-log', ...options })
+
+/**
  * Create Recording
  */
 export const createRecordingRecordingsPost = <
@@ -528,6 +558,22 @@ export const updateDefaultTemplateUsersDefaultTemplatePatch = <
       ...options.headers,
     },
   })
+
+/**
+ * List User Audit Log
+ *
+ * Paginated audit log of everything done to the caller's content, newest first.
+ */
+export const listUserAuditLogUsersMeAuditLogGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListUserAuditLogUsersMeAuditLogGetData, ThrowOnError>
+) =>
+  (options?.client ?? client).get<
+    ListUserAuditLogUsersMeAuditLogGetResponses,
+    ListUserAuditLogUsersMeAuditLogGetErrors,
+    ThrowOnError
+  >({ url: '/users/me/audit-log', ...options })
 
 /**
  * List Minutes For Transcription
@@ -1061,3 +1107,43 @@ export const removeOrgMemberOrganisationsOrgIdMembersUserIdDelete = <
     RemoveOrgMemberOrganisationsOrgIdMembersUserIdDeleteErrors,
     ThrowOnError
   >({ url: '/organisations/{org_id}/members/{user_id}', ...options })
+
+/**
+ * List Org Audit Log
+ *
+ * Paginated audit log for an org, newest first.
+ */
+export const listOrgAuditLogOrganisationsOrgIdAuditLogGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetData,
+    ThrowOnError
+  >
+) =>
+  (options.client ?? client).get<
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetResponses,
+    ListOrgAuditLogOrganisationsOrgIdAuditLogGetErrors,
+    ThrowOnError
+  >({ url: '/organisations/{org_id}/audit-log', ...options })
+
+/**
+ * Create Audit Access Grant
+ *
+ * Record a justification for exceptional (admin) access to a transcription.
+ */
+export const createAuditAccessGrant = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAuditAccessGrantData, ThrowOnError>
+) =>
+  (options.client ?? client).post<
+    CreateAuditAccessGrantResponses,
+    CreateAuditAccessGrantErrors,
+    ThrowOnError
+  >({
+    url: '/organisations/{org_id}/audit-access-grants',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })

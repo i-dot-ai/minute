@@ -71,6 +71,24 @@ const entries: AuditLogEntry[] = [
     access_basis: 'system',
     reason: null,
   },
+  {
+    id: 'audit-5',
+    created_datetime: '2026-12-03T10:00:00Z',
+    event_type: 'edit',
+    resource_type: 'transcription',
+    actor_user_id: 'user-editor',
+    actor_display_name: 'Ed Editor',
+    transcription_title: 'Budget Planning Session',
+    transcription_deleted: false,
+    metadata: {
+      transcription_id: 'tx-edit',
+      transcription_title: 'Budget Planning Session',
+      changed_fields: ['title', 'dialogue_entries'],
+    },
+    actor_email: 'ed.editor@department.gov.uk',
+    access_basis: 'own',
+    reason: null,
+  },
 ]
 
 function routeAuditLog(page: Page, response: PaginatedAuditLogResponse) {
@@ -178,6 +196,17 @@ test('a system expiry event renders as "Expired" by "System" with the title stru
   const expiredTitle = page.getByText('Old Planning Meeting')
   await expect(expiredTitle).toBeVisible()
   await expect(expiredTitle).toHaveClass(/line-through/)
+})
+
+test('an edit event renders as "Edited" with a friendly changed-fields line', async ({
+  page,
+}) => {
+  await page.goto('/users/me/audit-log')
+
+  // The verb plus a secondary line listing the changed fields with friendly
+  // labels (dialogue_entries -> transcript).
+  await expect(page.getByText('Edited', { exact: true })).toBeVisible()
+  await expect(page.getByText('Changed: title, transcript')).toBeVisible()
 })
 
 test('long content is truncated with the full value kept in a title tooltip', async ({

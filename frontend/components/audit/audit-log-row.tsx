@@ -17,6 +17,13 @@ const EVENT_TYPE_VERBS: Record<AuditEventType, string> = {
   exceptional_access_grant: 'Access granted',
   delete: 'Deleted',
   expiry: 'Expired',
+  edit: 'Edited',
+}
+
+const CHANGED_FIELD_LABELS: Record<string, string> = {
+  title: 'title',
+  dialogue_entries: 'transcript',
+  meeting_datetime: 'meeting date',
 }
 
 function resourceLabel(resourceType: ResourceType | null | undefined): string {
@@ -25,6 +32,14 @@ function resourceLabel(resourceType: ResourceType | null | undefined): string {
 
 function eventVerb(eventType: AuditEventType): string {
   return EVENT_TYPE_VERBS[eventType] ?? eventType
+}
+
+function changedFieldsLabel(entry: AuditLogEntry): string | null {
+  const changed = entry.metadata?.changed_fields
+  if (!Array.isArray(changed) || changed.length === 0) return null
+  return changed
+    .map((f) => CHANGED_FIELD_LABELS[String(f)] ?? String(f))
+    .join(', ')
 }
 
 function meetingLabel(entry: AuditLogEntry): string {
@@ -63,6 +78,7 @@ export function AuditLogRow({
   const dateTime = shortDateTime(entry.created_datetime)
   const event = eventVerb(entry.event_type)
   const resource = resourceLabel(entry.resource_type)
+  const changedFields = changedFieldsLabel(entry)
 
   return (
     <tr key={entry.id} className="govuk-table__row">
@@ -77,6 +93,14 @@ export function AuditLogRow({
             title={entry.reason}
           >
             Reason: {entry.reason}
+          </span>
+        )}
+        {changedFields && (
+          <span
+            className="govuk-hint govuk-!-margin-bottom-0 govuk-!-font-size-16 block truncate"
+            title={changedFields}
+          >
+            Changed: {changedFields}
           </span>
         )}
       </td>

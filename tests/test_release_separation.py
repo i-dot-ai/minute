@@ -242,12 +242,13 @@ def test_workflow_and_state_ownership_are_separate():
     assert 'key = "minute/terraform.tfstate"' in (ROOT / "terraform/provider.tf").read_text()
 
 
-def test_release_recognises_the_deployed_audit_migration():
+@pytest.mark.parametrize("revision", ["7c4e1a9f2b6d", "b6e3d7c9a2f1", "b1f4a7c9d2e6"])
+def test_release_recognises_deployed_migrations(revision):
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
     scripts = ScriptDirectory.from_config(config)
     revisions = {revision.revision for revision in scripts.walk_revisions()}
-    assert "7c4e1a9f2b6d" in revisions
+    assert revision in revisions
     assert len(scripts.get_heads()) == 1
 
 

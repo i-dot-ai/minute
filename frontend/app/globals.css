@@ -691,11 +691,11 @@ html body[data-scroll-locked] {
 .editor-content pre > code {
   background-color: #444;
   color: white;
-  width: 100% !;
+  width: 100% !important;
 }
 
 .editor-content pre {
-  width: 100% !;
+  width: 100% !important;
   background-color: #444;
   padding: 0.5rem;
   border-radius: 0.5rem;

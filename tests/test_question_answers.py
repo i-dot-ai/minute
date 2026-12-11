@@ -61,7 +61,7 @@ async def test_answer_uses_general_citation_process_and_transcript_block_indexes
     assert len(messages) == 3
     assert "in Markdown" in messages[0]["content"]
     assert TRANSCRIPT[0]["text"] in messages[1]["content"]
-    assert messages[2]["content"] == "When is delivery and who owns it?"
+    assert messages[2]["content"] == "Question or search term: When is delivery and who owns it?"
     citation_messages = citation_chatbot.chat.call_args.args[0]
     assert citation_messages == get_citations_prompt(draft, transcript)
     assert "[0] Alex: Delivery is Friday." in citation_messages[0]["content"]

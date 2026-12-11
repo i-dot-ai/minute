@@ -43,7 +43,7 @@ export default function TranscriptionsPage() {
                 >
                   your account settings
                 </Link>{' '}
-                to udpate.
+                to update.
               </p>
             )}
           </div>

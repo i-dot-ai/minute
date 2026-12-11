@@ -389,6 +389,75 @@ async def test_minute_view_records_minute_resource_type(audit_fixture):
 
 
 @pytest.mark.asyncio(loop_scope="session")
+async def test_owner_delete_is_logged_and_survives_deletion(audit_fixture):
+    """Deleting own content logs a DELETE row that outlives the content itself."""
+    tx_id = audit_fixture["own_transcription"]
+    async with get_test_client() as ac:
+        resp = await ac.delete(f"/transcriptions/{tx_id}")
+    assert resp.status_code == 204
+
+    rows = await _audit_rows(tx_id)
+    assert len(rows) == 1
+    assert rows[0].event_type == AuditEventType.DELETE
+    assert rows[0].resource_type == ResourceType.TRANSCRIPTION
+    assert rows[0].resource_id == tx_id
+    assert rows[0].event_metadata["access_basis"] == AccessBasis.OWN
+    assert rows[0].event_metadata["actor_email"] == get_user_info(None).email.lower()
+    # The title is snapshotted so the "Meeting" column survives the deletion.
+    assert rows[0].event_metadata["transcription_title"] == "My meeting"
+
+    # The content is gone, but the audit row remains (soft references, no FK).
+    async with AsyncSession(async_engine) as session:
+        assert await session.get(Transcription, tx_id) is None
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_delete_row_surfaces_snapshot_title_and_deleted_flag(audit_fixture):
+    """After content is deleted, its read-time row shows the snapshotted title
+    and is flagged transcription_deleted."""
+    tx_id = audit_fixture["own_transcription"]
+    async with get_test_client() as ac:
+        delete_resp = await ac.delete(f"/transcriptions/{tx_id}")
+        assert delete_resp.status_code == 204
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    entries = resp.json()["items"]
+    delete_entry = next(e for e in entries if e["event_type"] == AuditEventType.DELETE)
+    assert delete_entry["transcription_title"] == "My meeting"
+    assert delete_entry["transcription_deleted"] is True
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_surviving_content_is_not_flagged_deleted(audit_fixture):
+    """A row for content that still exists resolves the live title and is not
+    flagged transcription_deleted."""
+    async with get_test_client() as ac:
+        view_resp = await ac.get(f"/transcriptions/{audit_fixture['own_transcription']}")
+        assert view_resp.status_code == 200
+        resp = await ac.get("/users/me/audit-log")
+
+    assert resp.status_code == 200
+    entry = resp.json()["items"][0]
+    assert entry["transcription_title"] == "My meeting"
+    assert entry["transcription_deleted"] is False
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_minute_delete_is_logged(audit_fixture):
+    """Deleting a minute logs a DELETE row with the minute resource type."""
+    async with get_test_client() as ac:
+        resp = await ac.delete(f"/minutes/{audit_fixture['own_minute']}")
+    assert resp.status_code == 204
+
+    rows = await _audit_rows(audit_fixture["own_transcription"])
+    delete_rows = [r for r in rows if r.event_type == AuditEventType.DELETE]
+    assert len(delete_rows) == 1
+    assert delete_rows[0].resource_type == ResourceType.MINUTE
+    assert delete_rows[0].resource_id == audit_fixture["own_minute"]
+
+
+@pytest.mark.asyncio(loop_scope="session")
 async def test_unauthorized_view_is_404_and_not_logged():
     """A transcription the caller can't see at all is a 404 with no audit row."""
     stranger_id = uuid.uuid4()
@@ -661,9 +730,14 @@ async def test_audit_entry_falls_back_to_email_when_no_display_name(audit_fixtur
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_audit_entry_title_is_none_for_deleted_transcription(audit_fixture):
-    """A deleted transcription resolves to transcription_title=None (UI shows '(deleted)')."""
-    # Seed an event on the caller's own content, then delete the transcription.
+async def test_legacy_row_without_snapshot_title_is_none_but_flagged_deleted(audit_fixture):
+    """A pre-snapshot row for deleted content resolves to transcription_title=None.
+
+    Rows written before the title-snapshot change carry no snapshot, so once the
+    transcription is deleted the title can't be resolved - but it is still
+    flagged ``transcription_deleted`` so the UI can indicate the content is gone.
+    """
+    # Seed an event on the caller's own content (no title snapshot), then delete it.
     await _seed_event(
         actor_id=audit_fixture["other"],
         actor_email=OTHER_OWNER_EMAIL,
@@ -683,6 +757,7 @@ async def test_audit_entry_title_is_none_for_deleted_transcription(audit_fixture
     assert resp.status_code == 200
     entry = resp.json()["items"][0]
     assert entry["transcription_title"] is None
+    assert entry["transcription_deleted"] is True
 
 
 @pytest.mark.asyncio(loop_scope="session")

@@ -27,6 +27,7 @@ class AuditEventType(StrEnum):
     VIEW = "view"
     EXPORT = "export"
     EXCEPTIONAL_ACCESS_GRANT = "exceptional_access_grant"
+    CREATE = "create"
     DELETE = "delete"
     EXPIRY = "expiry"
     EDIT = "edit"

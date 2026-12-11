@@ -18,16 +18,19 @@ import uuid
 
 import pytest
 import pytest_asyncio
-from sqlmodel import delete, select
+from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from common.audit import AuditEventType
 from common.auth import get_user_info
-from common.authz import RoleName
+from common.authz import AccessBasis, RoleName
 from common.database.postgres_database import async_engine
 from common.database.postgres_models import (
+    AuditLog,
     Membership,
     Organisation,
     Permission,
+    ResourceType,
     User,
 )
 from tests.utils import get_or_create_user, get_test_client
@@ -47,10 +50,29 @@ def _assign(membership: Membership, *role_names: RoleName) -> None:
 
 async def _cleanup_orgs(org_ids: list[uuid.UUID]) -> None:
     async with AsyncSession(async_engine) as session:
+        # Audit rows are a soft reference (no FK) keyed by org_id in their metadata.
+        await session.exec(delete(AuditLog).where(col(AuditLog.org_id).in_(org_ids)))
         # Role grants live on the membership rows, removed with them.
         await session.exec(delete(Membership).where(Membership.org_id.in_(org_ids)))  # type: ignore[attr-defined]
         await session.exec(delete(Organisation).where(Organisation.id.in_(org_ids)))
         await session.commit()
+
+
+async def _org_audit_rows(org_id: uuid.UUID) -> list[AuditLog]:
+    """All org-entity audit rows for ``org_id``, newest first."""
+    async with AsyncSession(async_engine, expire_on_commit=False) as session:
+        return list(
+            (
+                await session.exec(
+                    select(AuditLog)
+                    .where(
+                        AuditLog.org_id == org_id,
+                        col(AuditLog.resource_type) == ResourceType.ORGANISATION,
+                    )
+                    .order_by(col(AuditLog.created_datetime).desc())
+                )
+            ).all()
+        )
 
 
 # --- POST /orgs : service-wide org creation --------------------------------
@@ -302,3 +324,95 @@ async def test_archive_org_404_for_plain_member(org_fixture):
     async with get_test_client() as ac:
         resp = await ac.delete(f"/organisations/{org_fixture['org_b']}")
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio(loop_scope="session")
+@pytest.mark.usefixtures("as_service_owner")
+async def test_create_org_records_create_audit_event():
+    """Creating an org logs a CREATE row: admin-scoped (ANY), with the org name
+    snapshotted, written atomically with the org (so it's there post-commit)."""
+    async with get_test_client() as ac:
+        resp = await ac.post("/organisations", json={"name": f"{ORG_NAME_PREFIX} Audit Create"})
+    assert resp.status_code == 201
+    org_id = uuid.UUID(resp.json()["id"])
+
+    rows = await _org_audit_rows(org_id)
+    create_rows = [r for r in rows if r.event_type == AuditEventType.CREATE]
+    assert len(create_rows) == 1
+    row = create_rows[0]
+    assert row.resource_id == org_id
+    assert row.event_metadata["access_basis"] == AccessBasis.ANY
+    assert row.event_metadata["org_name"] == f"{ORG_NAME_PREFIX} Audit Create"
+    assert row.event_metadata["actor_email"] == get_user_info(None).email.lower()
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_update_org_records_edit_audit_event_with_changed_fields(org_fixture):
+    """Updating name + retention logs a single EDIT row listing both changed
+    fields, carrying the new name."""
+    async with get_test_client() as ac:
+        resp = await ac.patch(
+            f"/organisations/{org_fixture['org_a']}",
+            json={"name": f"{ORG_NAME_PREFIX} Audit Edited", "data_retention_days": 30},
+        )
+    assert resp.status_code == 200
+
+    rows = [r for r in await _org_audit_rows(org_fixture["org_a"]) if r.event_type == AuditEventType.EDIT]
+    assert len(rows) == 1
+    row = rows[0]
+    assert set(row.event_metadata["changed_fields"]) == {"name", "data_retention_days"}
+    assert row.event_metadata["org_name"] == f"{ORG_NAME_PREFIX} Audit Edited"
+    assert row.event_metadata["access_basis"] == AccessBasis.ANY
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_update_org_noop_records_no_audit_event(org_fixture):
+    """A PATCH that sets no recognised fields isn't audit-worthy - no row."""
+    async with get_test_client() as ac:
+        resp = await ac.patch(f"/organisations/{org_fixture['org_a']}", json={})
+    assert resp.status_code == 200
+
+    rows = [r for r in await _org_audit_rows(org_fixture["org_a"]) if r.event_type == AuditEventType.EDIT]
+    assert rows == []
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_archive_org_records_delete_audit_event(org_fixture):
+    """Archiving an org logs a DELETE row."""
+    async with get_test_client() as ac:
+        resp = await ac.delete(f"/organisations/{org_fixture['org_a']}")
+    assert resp.status_code == 204
+
+    rows = [r for r in await _org_audit_rows(org_fixture["org_a"]) if r.event_type == AuditEventType.DELETE]
+    assert len(rows) == 1
+    assert rows[0].resource_id == org_fixture["org_a"]
+    assert rows[0].event_metadata["access_basis"] == AccessBasis.ANY
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_org_change_rows_surface_in_org_audit_log(org_fixture):
+    """Org-change rows appear in GET /organisations/{org_id}/audit-log."""
+    # The org audit-log feed needs AUDITLOG_VIEW_ANY (a file_admin grant); the
+    # fixture caller is only a permissions_admin, so grant it for this test.
+    async with AsyncSession(async_engine) as session:
+        membership = (
+            await session.exec(
+                select(Membership).where(
+                    Membership.org_id == org_fixture["org_a"], Membership.user_id == org_fixture["caller_id"]
+                )
+            )
+        ).first()
+        membership.roles = [*membership.roles, RoleName.FILE_ADMIN]
+        session.add(membership)
+        await session.commit()
+
+    async with get_test_client() as ac:
+        edit = await ac.patch(f"/organisations/{org_fixture['org_a']}", json={"name": f"{ORG_NAME_PREFIX} Audit Feed"})
+        assert edit.status_code == 200
+        feed = await ac.get(f"/organisations/{org_fixture['org_a']}/audit-log")
+    assert feed.status_code == 200
+    items = feed.json()["items"]
+    edit_items = [i for i in items if i["event_type"] == AuditEventType.EDIT]
+    assert edit_items
+    assert edit_items[0]["resource_type"] == ResourceType.ORGANISATION
+    assert edit_items[0]["metadata"]["org_name"] == f"{ORG_NAME_PREFIX} Audit Feed"

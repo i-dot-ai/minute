@@ -103,9 +103,11 @@ async def _completed_transcription(session: AsyncSession, *, owner: User, org_id
     return tx
 
 
-async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: User, own_tx: Transcription) -> None:
-    """Seed a spread of audit rows so the delete/expiry/edit states are visible
-    without generating each event by hand.
+async def _seed_audit_events(
+    session: AsyncSession, *, admin: User, colleague: User, own_tx: Transcription, org: Organisation
+) -> None:
+    """Seed a spread of audit rows so the delete/expiry/edit/org-change states are
+    visible without generating each event by hand.
 
     Rows are inserted directly (not via ``record_audit_event``) so timestamps can
     be staggered. ``actor=None`` is a system actor (retention expiry): no actor_email,
@@ -113,7 +115,8 @@ async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: U
     ``transcription_id`` with a ``snapshot_title`` mimics content that has since been
     deleted: the read path flags it ``transcription_deleted`` and the UI shows the
     snapshotted title struck through; without a snapshot it falls back to "-". Edit
-    rows group under the surviving ``own_tx`` so the live title shows.
+    rows group under the surviving ``own_tx`` so the live title shows. Org-change
+    rows carry no transcription, just a snapshotted ``org_name``.
     """
     now = datetime.now(UTC)
     # own_tx's minute, so a summary edit can be logged against the minute (as
@@ -152,6 +155,30 @@ async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: U
             resource_id=resource_id if resource_id is not None else grouping_id,
             resource_owner_user_id=admin.id,
             actor_user_id=actor.id if actor is not None else None,
+            event_type=event_type,
+            event_metadata=metadata,
+        )
+
+    def _org_row(
+        *,
+        actor: User,
+        minutes_ago: int,
+        event_type: AuditEventType,
+        changed_fields: list[str] | None = None,
+    ) -> AuditLog:
+        # Org-change rows: admin-scoped (ANY), carry a snapshotted ``org_name`` and
+        # no ``transcription_id`` (so the "Meeting" column falls back to "-"). The
+        # resource is the org itself; there's no resource owner.
+        metadata: dict = {"org_name": org.name, "access_basis": str(AccessBasis.ANY), "actor_email": actor.email}
+        if changed_fields:
+            metadata["changed_fields"] = changed_fields
+        return AuditLog(
+            created_datetime=now - timedelta(minutes=minutes_ago),
+            org_id=org.id,
+            resource_type=ResourceType.ORGANISATION,
+            resource_id=org.id,
+            resource_owner_user_id=None,
+            actor_user_id=actor.id,
             event_type=event_type,
             event_metadata=metadata,
         )
@@ -220,6 +247,25 @@ async def _seed_audit_events(session: AsyncSession, *, admin: User, colleague: U
             resource_id=own_minute_id,
             extra_metadata={"content_source": "manual_edit"},
         ),
+        # CREATE: the org being created ("Created" verb, "Org: ..." line).
+        _org_row(
+            actor=admin,
+            minutes_ago=1440,
+            event_type=AuditEventType.CREATE,
+        ),
+        # EDIT: an org settings change - name + retention - with a "Changed:" line.
+        _org_row(
+            actor=admin,
+            minutes_ago=90,
+            event_type=AuditEventType.EDIT,
+            changed_fields=["name", "data_retention_days"],
+        ),
+        # DELETE: an org archive ("Deleted" verb).
+        _org_row(
+            actor=admin,
+            minutes_ago=3,
+            event_type=AuditEventType.DELETE,
+        ),
     ]
     session.add_all(rows)
     await session.flush()
@@ -281,7 +327,7 @@ async def main() -> None:
         others_tx = await _completed_transcription(
             session, owner=colleague, org_id=org.id, title="Alex's budget review (owned by colleague)"
         )
-        await _seed_audit_events(session, admin=admin, colleague=colleague, own_tx=own_tx)
+        await _seed_audit_events(session, admin=admin, colleague=colleague, own_tx=own_tx, org=org)
         await session.commit()
 
         print("Seeded audit demo:")
@@ -307,6 +353,8 @@ async def main() -> None:
         print("  - Expired: a 'System' actor retention deletion (struck-through title).")
         print("  - Edited: OWN + ANY ('(Admin)') with a 'Changed: ...' line, plus a")
         print("    summary edit (minute version) that shows just 'Edited'.")
+        print("  - Org changes: Created + Edited ('Changed: name, retention period')")
+        print("    + Deleted (archive), all admin-scoped with an 'Org: ...' line.")
         print("  Edit or delete content live (your own, or a colleague's as a file-admin)")
         print("  to add fresh rows.")
 

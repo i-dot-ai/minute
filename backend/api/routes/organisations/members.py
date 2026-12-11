@@ -10,9 +10,12 @@ from sqlalchemy import func
 from sqlmodel import col, select
 
 from backend.api.dependencies import SQLSessionDep, require_permission
+from backend.api.dependencies.audit import record_membership_audit_event
+from common.audit import AuditEventType
 from common.authz import RoleName
 from common.database.postgres_models import (
     Membership,
+    Organisation,
     Permission,
     User,
 )
@@ -101,16 +104,34 @@ async def _get_active_membership(session: SQLSessionDep, org_id: UUID, user_id: 
     return membership
 
 
-def _add_roles(membership: Membership, roles: list[RoleName]) -> None:
+async def _get_org_or_404(session: SQLSessionDep, org_id: UUID) -> Organisation:
+    org = (await session.exec(select(Organisation).where(Organisation.id == org_id))).first()
+    if org is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return org
+
+
+async def _get_member_user(session: SQLSessionDep, user_id: UUID) -> User:
+    """The target user of a membership change, for audit snapshotting."""
+    user = (await session.exec(select(User).where(User.id == user_id))).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return user
+
+
+def _add_roles(membership: Membership, roles: list[RoleName]) -> list[RoleName]:
     """Grant roles to a membership, skipping any it already holds.
 
     Reassigns the list so SQLAlchemy detects the JSONB change.
     """
     merged = list(membership.roles)
+    added: list[RoleName] = []
     for role in roles:
         if role not in merged:
             merged.append(role)
+            added.append(role)
     membership.roles = merged
+    return added
 
 
 @members_router.get(
@@ -205,9 +226,13 @@ async def list_assignable_roles(org_id: UUID, session: SQLSessionDep) -> Assigna
     "/organisations/{org_id}/members",
     response_model=OrgMembersResponse,
     status_code=201,
-    dependencies=[Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
 )
-async def add_org_member(org_id: UUID, data: AddOrgMemberRequest, session: SQLSessionDep) -> OrgMembersResponse:
+async def add_org_member(
+    org_id: UUID,
+    data: AddOrgMemberRequest,
+    session: SQLSessionDep,
+    actor: Annotated[User, Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
+) -> OrgMembersResponse:
     """Add a user to an org by email, with optional initial roles."""
     email = data.email.strip().lower()
     if not email:
@@ -218,6 +243,8 @@ async def add_org_member(org_id: UUID, data: AddOrgMemberRequest, session: SQLSe
     user = (await session.exec(select(User).where(func.lower(User.email) == email))).first()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+
+    org = await _get_org_or_404(session, org_id)
 
     membership = (
         await session.exec(select(Membership).where(Membership.org_id == org_id, Membership.user_id == user.id))
@@ -231,6 +258,17 @@ async def add_org_member(org_id: UUID, data: AddOrgMemberRequest, session: SQLSe
 
     _add_roles(membership, roles)
 
+    await record_membership_audit_event(
+        session,
+        actor=actor,
+        org=org,
+        membership=membership,
+        member=user,
+        event_type=AuditEventType.CREATE,
+        changed_roles=[str(r) for r in roles] or None,
+        role_action="granted" if roles else None,
+    )
+
     await session.commit()
     logger.info("Added member to organisation {org_id}", extra={"org_id": str(org_id)})
     return await _members_response(session, org_id)
@@ -239,17 +277,33 @@ async def add_org_member(org_id: UUID, data: AddOrgMemberRequest, session: SQLSe
 @members_router.post(
     "/organisations/{org_id}/members/{user_id}/roles",
     response_model=OrgMembersResponse,
-    dependencies=[Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
 )
 async def add_member_roles(
-    org_id: UUID, user_id: UUID, data: AddRolesRequest, session: SQLSessionDep
+    org_id: UUID,
+    user_id: UUID,
+    data: AddRolesRequest,
+    session: SQLSessionDep,
+    actor: Annotated[User, Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
 ) -> OrgMembersResponse:
     """Grant one or more roles to an active member."""
     membership = await _get_active_membership(session, org_id, user_id)
     roles = _validate_roles(data.roles)
-    _add_roles(membership, roles)
+    added = _add_roles(membership, roles)
 
-    await session.commit()
+    if added:
+        org = await _get_org_or_404(session, org_id)
+        member = await _get_member_user(session, user_id)
+        await record_membership_audit_event(
+            session,
+            actor=actor,
+            org=org,
+            membership=membership,
+            member=member,
+            event_type=AuditEventType.EDIT,
+            changed_roles=[str(r) for r in added],
+            role_action="granted",
+        )
+        await session.commit()
     logger.info("Granted roles in organisation {org_id}", extra={"org_id": str(org_id)})
     return await _members_response(session, org_id)
 
@@ -257,9 +311,14 @@ async def add_member_roles(
 @members_router.delete(
     "/organisations/{org_id}/members/{user_id}/roles/{role_name}",
     response_model=OrgMembersResponse,
-    dependencies=[Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
 )
-async def remove_member_role(org_id: UUID, user_id: UUID, role_name: str, session: SQLSessionDep) -> OrgMembersResponse:
+async def remove_member_role(
+    org_id: UUID,
+    user_id: UUID,
+    role_name: str,
+    session: SQLSessionDep,
+    actor: Annotated[User, Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
+) -> OrgMembersResponse:
     """Revoke a single role from an active member.
 
     Refuses (409) to remove the last active permissions_admin's admin role.
@@ -273,6 +332,19 @@ async def remove_member_role(org_id: UUID, user_id: UUID, role_name: str, sessio
         raise HTTPException(status_code=409, detail="Cannot remove the last permissions admin")
 
     membership.roles = [role for role in membership.roles if role != role_name]
+
+    org = await _get_org_or_404(session, org_id)
+    member = await _get_member_user(session, user_id)
+    await record_membership_audit_event(
+        session,
+        actor=actor,
+        org=org,
+        membership=membership,
+        member=member,
+        event_type=AuditEventType.EDIT,
+        changed_roles=[role_name],
+        role_action="removed",
+    )
     await session.commit()
     logger.info("Removed role in organisation {org_id}", extra={"org_id": str(org_id)})
     return await _members_response(session, org_id)
@@ -281,9 +353,13 @@ async def remove_member_role(org_id: UUID, user_id: UUID, role_name: str, sessio
 @members_router.delete(
     "/organisations/{org_id}/members/{user_id}",
     response_model=OrgMembersResponse,
-    dependencies=[Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
 )
-async def remove_org_member(org_id: UUID, user_id: UUID, session: SQLSessionDep) -> OrgMembersResponse:
+async def remove_org_member(
+    org_id: UUID,
+    user_id: UUID,
+    session: SQLSessionDep,
+    actor: Annotated[User, Depends(require_permission(Permission.MEMBERSHIP_MANAGE))],
+) -> OrgMembersResponse:
     """Remove a member from an org.
 
     Refuses (409) to remove the last active permissions_admin.
@@ -295,6 +371,17 @@ async def remove_org_member(org_id: UUID, user_id: UUID, session: SQLSessionDep)
         raise HTTPException(status_code=409, detail="Cannot remove the last permissions admin")
 
     membership.is_active = False
+
+    org = await _get_org_or_404(session, org_id)
+    member = await _get_member_user(session, user_id)
+    await record_membership_audit_event(
+        session,
+        actor=actor,
+        org=org,
+        membership=membership,
+        member=member,
+        event_type=AuditEventType.DELETE,
+    )
     await session.commit()
     logger.info("Removed member from organisation {org_id}", extra={"org_id": str(org_id)})
     return await _members_response(session, org_id)

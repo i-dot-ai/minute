@@ -106,8 +106,8 @@ async def _completed_transcription(session: AsyncSession, *, owner: User, org_id
 async def _seed_audit_events(
     session: AsyncSession, *, admin: User, colleague: User, own_tx: Transcription, org: Organisation
 ) -> None:
-    """Seed a spread of audit rows so the delete/expiry/edit/org-change states are
-    visible without generating each event by hand.
+    """Seed a spread of audit rows so the delete/expiry/edit/org-change/membership
+    states are visible without generating each event by hand.
 
     Rows are inserted directly (not via ``record_audit_event``) so timestamps can
     be staggered. ``actor=None`` is a system actor (retention expiry): no actor_email,
@@ -116,7 +116,9 @@ async def _seed_audit_events(
     deleted: the read path flags it ``transcription_deleted`` and the UI shows the
     snapshotted title struck through; without a snapshot it falls back to "-". Edit
     rows group under the surviving ``own_tx`` so the live title shows. Org-change
-    rows carry no transcription, just a snapshotted ``org_name``.
+    rows carry no transcription, just a snapshotted ``org_name``. Membership-change
+    rows additionally snapshot the affected ``member_email`` and, for role changes,
+    the ``changed_roles`` + ``role_action``.
     """
     now = datetime.now(UTC)
     # own_tx's minute, so a summary edit can be logged against the minute (as
@@ -177,6 +179,41 @@ async def _seed_audit_events(
             org_id=org.id,
             resource_type=ResourceType.ORGANISATION,
             resource_id=org.id,
+            resource_owner_user_id=None,
+            actor_user_id=actor.id,
+            event_type=event_type,
+            event_metadata=metadata,
+        )
+
+    def _membership_row(
+        *,
+        actor: User,
+        member: User,
+        minutes_ago: int,
+        event_type: AuditEventType,
+        changed_roles: list[str] | None = None,
+        role_action: str | None = None,
+    ) -> AuditLog:
+        # Membership-change rows: admin-scoped (ANY). ``member`` is the affected
+        # user (shown under "Membership" in the Content column); ``changed_roles``
+        # + ``role_action`` describe a grant/revoke. No ``transcription_id``. The
+        # resource is the membership row - a random id stands in for the demo.
+        metadata: dict = {
+            "org_name": org.name,
+            "access_basis": str(AccessBasis.ANY),
+            "actor_email": actor.email,
+            "member_email": member.email,
+            "member_user_id": str(member.id),
+        }
+        if changed_roles:
+            metadata["changed_roles"] = changed_roles
+        if role_action is not None:
+            metadata["role_action"] = role_action
+        return AuditLog(
+            created_datetime=now - timedelta(minutes=minutes_ago),
+            org_id=org.id,
+            resource_type=ResourceType.MEMBERSHIP,
+            resource_id=uuid.uuid4(),
             resource_owner_user_id=None,
             actor_user_id=actor.id,
             event_type=event_type,
@@ -266,6 +303,39 @@ async def _seed_audit_events(
             minutes_ago=3,
             event_type=AuditEventType.DELETE,
         ),
+        # Membership changes (the colleague is the affected member) -------------
+        # CREATE: a member added to the org.
+        _membership_row(
+            actor=admin,
+            member=colleague,
+            minutes_ago=1400,
+            event_type=AuditEventType.CREATE,
+        ),
+        # EDIT: a role granted ("Role granted: file admin").
+        _membership_row(
+            actor=admin,
+            member=colleague,
+            minutes_ago=75,
+            event_type=AuditEventType.EDIT,
+            changed_roles=["file_admin"],
+            role_action="granted",
+        ),
+        # EDIT: a role revoked ("Role removed: file admin").
+        _membership_row(
+            actor=admin,
+            member=colleague,
+            minutes_ago=40,
+            event_type=AuditEventType.EDIT,
+            changed_roles=["file_admin"],
+            role_action="removed",
+        ),
+        # DELETE: a member removed from the org.
+        _membership_row(
+            actor=admin,
+            member=colleague,
+            minutes_ago=2,
+            event_type=AuditEventType.DELETE,
+        ),
     ]
     session.add_all(rows)
     await session.flush()
@@ -330,33 +400,43 @@ async def main() -> None:
         await _seed_audit_events(session, admin=admin, colleague=colleague, own_tx=own_tx, org=org)
         await session.commit()
 
-        print("Seeded audit demo:")
-        print(f"  org:            {org.name} ({org.id})")
-        print(f"  admin user:     {admin.email}  roles=[member, file_admin]")
-        print(f"  colleague user: {colleague.email}  roles=[member]")
-        print(f"  OWN transcription (admin owns):    {own_tx.id}")
-        print(f"  OTHERS transcription (colleague):  {others_tx.id}")
-        print()
-        print("Test flows (you are the admin user locally):")
-        print(f"  1. View your own content:   /transcriptions/{own_tx.id}")
-        print("     -> owner (OWN) VIEW audit row, no reason")
-        print(f"  2. View a colleague's:      /transcriptions/{others_tx.id}")
-        print("     -> file-admin (ANY) access, prompts for a reason, logs it")
-        print(f"  3. Per-file audit log:      /transcriptions/{own_tx.id}/audit-log")
-        print(f"                              /transcriptions/{others_tx.id}/audit-log")
-        print(f"  4. Org-wide audit log:      /organisations/{org.id}/audit-log")
-        print("     -> every audit-worthy event across the org (file-admin only)")
-        print()
-        print("Seeded audit rows (visible in the org + your activity logs):")
-        print("  - Deleted: OWN (struck-through snapshot title) + ANY ('(Admin)') + a")
-        print("    legacy row with no snapshot (falls back to '-').")
-        print("  - Expired: a 'System' actor retention deletion (struck-through title).")
-        print("  - Edited: OWN + ANY ('(Admin)') with a 'Changed: ...' line, plus a")
-        print("    summary edit (minute version) that shows just 'Edited'.")
-        print("  - Org changes: Created + Edited ('Changed: name, retention period')")
-        print("    + Deleted (archive), all admin-scoped with an 'Org: ...' line.")
-        print("  Edit or delete content live (your own, or a colleague's as a file-admin)")
-        print("  to add fresh rows.")
+        _print_summary(org=org, admin=admin, colleague=colleague, own_tx=own_tx, others_tx=others_tx)
+
+
+def _print_summary(
+    *, org: Organisation, admin: User, colleague: User, own_tx: Transcription, others_tx: Transcription
+) -> None:
+    """Print the seeded entities + test flows + the audit states on offer."""
+    print("Seeded audit demo:")
+    print(f"  org:            {org.name} ({org.id})")
+    print(f"  admin user:     {admin.email}  roles=[member, file_admin]")
+    print(f"  colleague user: {colleague.email}  roles=[member]")
+    print(f"  OWN transcription (admin owns):    {own_tx.id}")
+    print(f"  OTHERS transcription (colleague):  {others_tx.id}")
+    print()
+    print("Test flows (you are the admin user locally):")
+    print(f"  1. View your own content:   /transcriptions/{own_tx.id}")
+    print("     -> owner (OWN) VIEW audit row, no reason")
+    print(f"  2. View a colleague's:      /transcriptions/{others_tx.id}")
+    print("     -> file-admin (ANY) access, prompts for a reason, logs it")
+    print(f"  3. Per-file audit log:      /transcriptions/{own_tx.id}/audit-log")
+    print(f"                              /transcriptions/{others_tx.id}/audit-log")
+    print(f"  4. Org-wide audit log:      /organisations/{org.id}/audit-log")
+    print("     -> every audit-worthy event across the org (file-admin only)")
+    print()
+    print("Seeded audit rows (visible in the org + your activity logs):")
+    print("  - Deleted: OWN (struck-through snapshot title) + ANY ('(Admin)') + a")
+    print("    legacy row with no snapshot (falls back to '-').")
+    print("  - Expired: a 'System' actor retention deletion (struck-through title).")
+    print("  - Edited: OWN + ANY ('(Admin)') with a 'Changed: ...' line, plus a")
+    print("    summary edit (minute version) that shows just 'Edited'.")
+    print("  - Org changes: Created + Edited ('Changed: name, retention period')")
+    print("    + Deleted (archive), all admin-scoped with an 'Org: ...' line.")
+    print("  - Membership changes: member added (Created) + role granted/removed")
+    print("    (Edited, 'Role granted/removed: ...') + member removed (Deleted),")
+    print("    with the affected member's email shown under 'Membership'.")
+    print("  Edit or delete content live (your own, or a colleague's as a file-admin)")
+    print("  to add fresh rows.")
 
 
 if __name__ == "__main__":

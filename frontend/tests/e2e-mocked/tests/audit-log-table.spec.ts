@@ -143,6 +143,85 @@ const orgEntries: AuditLogEntry[] = [
   },
 ]
 
+const membershipEntries: AuditLogEntry[] = [
+  {
+    id: 'mem-1',
+    created_datetime: '2026-12-02T08:00:00Z',
+    event_type: 'create',
+    resource_type: 'membership',
+    actor_user_id: 'user-admin',
+    actor_display_name: 'Ada Admin',
+    transcription_title: null,
+    metadata: {
+      org_name: 'Policy Team',
+      access_basis: 'any',
+      member_email: 'alex.member@department.gov.uk',
+      member_user_id: 'user-alex',
+    },
+    actor_email: 'ada.admin@department.gov.uk',
+    access_basis: 'any',
+    reason: null,
+  },
+  {
+    id: 'mem-2',
+    created_datetime: '2026-12-01T08:00:00Z',
+    event_type: 'edit',
+    resource_type: 'membership',
+    actor_user_id: 'user-admin',
+    actor_display_name: 'Ada Admin',
+    transcription_title: null,
+    metadata: {
+      org_name: 'Policy Team',
+      access_basis: 'any',
+      member_email: 'alex.member@department.gov.uk',
+      member_user_id: 'user-alex',
+      changed_roles: ['file_admin'],
+      role_action: 'granted',
+    },
+    actor_email: 'ada.admin@department.gov.uk',
+    access_basis: 'any',
+    reason: null,
+  },
+  {
+    id: 'mem-3',
+    created_datetime: '2026-11-30T08:00:00Z',
+    event_type: 'edit',
+    resource_type: 'membership',
+    actor_user_id: 'user-admin',
+    actor_display_name: 'Ada Admin',
+    transcription_title: null,
+    metadata: {
+      org_name: 'Policy Team',
+      access_basis: 'any',
+      member_email: 'alex.member@department.gov.uk',
+      member_user_id: 'user-alex',
+      changed_roles: ['permissions_admin'],
+      role_action: 'removed',
+    },
+    actor_email: 'ada.admin@department.gov.uk',
+    access_basis: 'any',
+    reason: null,
+  },
+  {
+    id: 'mem-4',
+    created_datetime: '2026-11-29T08:00:00Z',
+    event_type: 'delete',
+    resource_type: 'membership',
+    actor_user_id: 'user-admin',
+    actor_display_name: 'Ada Admin',
+    transcription_title: null,
+    metadata: {
+      org_name: 'Policy Team',
+      access_basis: 'any',
+      member_email: 'alex.member@department.gov.uk',
+      member_user_id: 'user-alex',
+    },
+    actor_email: 'ada.admin@department.gov.uk',
+    access_basis: 'any',
+    reason: null,
+  },
+]
+
 function routeAuditLog(page: Page, response: PaginatedAuditLogResponse) {
   return page.route('**/api/proxy/**/audit-log**', (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
@@ -173,10 +252,12 @@ test('user activity page shows the reworked table with the right columns', async
     page.getByText('Actions you have performed in Minute.')
   ).toBeVisible()
 
-  // Column headers.
-  for (const header of ['Date', 'Event', 'Content', 'Who', 'Meeting']) {
+  for (const header of ['Date', 'Event', 'Content', 'Who']) {
     await expect(page.getByRole('columnheader', { name: header })).toBeVisible()
   }
+  await expect(page.getByRole('columnheader', { name: 'Meeting' })).toHaveCount(
+    0
+  )
 
   // Event rendered as a verb, with the reason beneath for privileged access.
   await expect(
@@ -196,9 +277,8 @@ test('user activity page shows the reworked table with the right columns', async
   ).toBeVisible()
 
   await expect(
-    page.getByRole('cell', { name: 'Weekly Student Success Meeting' })
+    page.getByRole('cell', { name: 'Meeting Weekly Student Success Meeting' })
   ).toBeVisible()
-  await expect(page.getByRole('cell', { name: '—', exact: true })).toBeVisible()
 })
 
 test('a user with no display name falls back to their email as the name', async ({
@@ -222,7 +302,7 @@ test('a delete event renders as "Deleted" with the snapshotted meeting title str
     page.getByRole('cell', { name: 'Deleted', exact: true })
   ).toBeVisible()
 
-  // The Meeting column still shows the title (from the write-time snapshot),
+  // The Content column still shows the title (from the write-time snapshot),
   // but struck through because the content no longer exists.
   const deletedTitle = page.getByText('Deleted Budget Review')
   await expect(deletedTitle).toBeVisible()
@@ -289,6 +369,34 @@ test('org changes render with an "Organisation" resource and an org-name line', 
   await expect(page.getByText('Changed: name, retention period')).toBeVisible()
 })
 
+test('membership changes render with the affected member and role changes', async ({
+  page,
+}) => {
+  // Membership rows have no transcription, so serve a dedicated feed for them.
+  await routeAuditLog(page, {
+    items: membershipEntries,
+    total_count: membershipEntries.length,
+    page: 1,
+    page_size: 50,
+    total_pages: 1,
+  })
+  await page.goto('/users/me/audit-log')
+
+  // Add/remove member map to Created/Deleted verbs.
+  await expect(page.getByText('Created', { exact: true })).toBeVisible()
+  await expect(page.getByText('Deleted', { exact: true })).toBeVisible()
+
+  // Every membership row shows "Membership" in the Content column, with the
+  // affected member's email on a secondary line beneath it.
+  await expect(page.getByRole('cell', { name: 'Membership' })).toHaveCount(4)
+  await expect(page.getByText('alex.member@department.gov.uk')).toHaveCount(4)
+
+  // Role grant/revoke render as friendly "Role granted/removed: ..." lines
+  // (file_admin -> file admin, permissions_admin -> permissions admin).
+  await expect(page.getByText('Role granted: file admin')).toBeVisible()
+  await expect(page.getByText('Role removed: permissions admin')).toBeVisible()
+})
+
 test('long content is truncated with the full value kept in a title tooltip', async ({
   page,
 }) => {
@@ -304,22 +412,4 @@ test('long content is truncated with the full value kept in a title tooltip', as
     page.locator('[title="Weekly Student Success Meeting"]')
   ).toBeVisible()
   await expect(page.locator('[title="Sam Jones (Admin)"]')).toBeVisible()
-})
-
-test('the transcription activity page hides the Meeting column', async ({
-  page,
-}) => {
-  await page.goto(`/transcriptions/${meeting1.id}/audit-log`)
-
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Activity' })
-  ).toBeVisible()
-  await expect(
-    page.getByText('Times you opened it yourself are not shown.')
-  ).toBeVisible()
-
-  await expect(page.getByRole('columnheader', { name: 'Who' })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: 'Meeting' })).toHaveCount(
-    0
-  )
 })

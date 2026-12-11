@@ -10,6 +10,7 @@ const RESOURCE_TYPE_LABELS: Partial<Record<ResourceType, string>> = {
   minute: 'Summary',
   minute_version: 'Summary',
   organisation: 'Organisation',
+  membership: 'Membership',
 }
 
 const EVENT_TYPE_VERBS: Record<AuditEventType, string> = {
@@ -28,6 +29,14 @@ const CHANGED_FIELD_LABELS: Record<string, string> = {
   meeting_datetime: 'meeting date',
   name: 'name',
   data_retention_days: 'retention period',
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  member: 'member',
+  file_admin: 'file admin',
+  permissions_admin: 'permissions admin',
+  service_owner: 'service owner',
+  personal_default: 'personal default',
 }
 
 function resourceLabel(resourceType: ResourceType | null | undefined): string {
@@ -51,8 +60,18 @@ function orgNameLabel(entry: AuditLogEntry): string | null {
   return typeof orgName === 'string' && orgName.length > 0 ? orgName : null
 }
 
-function meetingLabel(entry: AuditLogEntry): string {
-  return entry.transcription_title ?? '—'
+function memberEmailLabel(entry: AuditLogEntry): string | null {
+  const email = entry.metadata?.member_email
+  return typeof email === 'string' && email.length > 0 ? email : null
+}
+
+function roleChangeLabel(entry: AuditLogEntry): string | null {
+  const roles = entry.metadata?.changed_roles
+  const action = entry.metadata?.role_action
+  if (!Array.isArray(roles) || roles.length === 0) return null
+  const names = roles.map((r) => ROLE_LABELS[String(r)] ?? String(r)).join(', ')
+  const verb = action === 'removed' ? 'Role removed' : 'Role granted'
+  return `${verb}: ${names}`
 }
 
 function shortDateTime(value: string): string {
@@ -95,19 +114,15 @@ export function CellSubheading({ content }: { content: string }) {
   )
 }
 
-export function AuditLogRow({
-  entry,
-  showMeeting = true,
-}: {
-  entry: AuditLogEntry
-  showMeeting?: boolean
-}) {
+export function AuditLogRow({ entry }: { entry: AuditLogEntry }) {
   const { name, email } = actorDetails(entry)
   const dateTime = shortDateTime(entry.created_datetime)
   const event = eventVerb(entry.event_type)
   const resource = resourceLabel(entry.resource_type)
   const changedFields = changedFieldsLabel(entry)
   const orgName = orgNameLabel(entry)
+  const memberEmail = memberEmailLabel(entry)
+  const roleChange = roleChangeLabel(entry)
 
   return (
     <tr key={entry.id} className="govuk-table__row">
@@ -118,27 +133,27 @@ export function AuditLogRow({
         {changedFields && (
           <CellSubheading content={`Changed: ${changedFields}`} />
         )}
+        {roleChange && <CellSubheading content={roleChange} />}
         {orgName && <CellSubheading content={`Org: ${orgName}`} />}
-      </td>
-      <td className="govuk-table__cell align-top">
-        <CellHeading content={resource} />
       </td>
       <td className="govuk-table__cell align-top">
         <CellHeading content={name} />
         {email && <CellSubheading content={email} />}
       </td>
-      {showMeeting && (
-        <td
-          className="govuk-table__cell truncate align-top"
-          title={meetingLabel(entry)}
-        >
+      <td className="govuk-table__cell align-top">
+        <CellHeading content={resource} />
+        {memberEmail && <CellSubheading content={memberEmail} />}
+        {entry.transcription_title && (
           <span
-            className={entry.transcription_deleted ? 'line-through' : undefined}
+            className={`govuk-hint govuk-!-margin-bottom-0 govuk-!-font-size-16 block truncate ${
+              entry.transcription_deleted ? 'line-through' : ''
+            }`}
+            title={entry.transcription_title}
           >
-            {meetingLabel(entry)}
+            {entry.transcription_title}
           </span>
-        </td>
-      )}
+        )}
+      </td>
     </tr>
   )
 }

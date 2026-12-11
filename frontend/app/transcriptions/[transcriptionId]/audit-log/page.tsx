@@ -32,7 +32,7 @@ export default function TranscriptionAuditLogPage({
                 )
               }
             >
-              {(items) => <AuditLogTable items={items} showMeeting={false} />}
+              {(items) => <AuditLogTable items={items} />}
             </PaginatedQuery>
           </Suspense>
         </div>

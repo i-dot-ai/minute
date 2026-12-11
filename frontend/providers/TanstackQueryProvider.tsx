@@ -9,6 +9,8 @@ import { ReactNode } from 'react'
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
       // 4xx responses are client errors, retrying them is pointless and just
       // adds latency, only retry 5xx / network failures.
       retry: (failureCount, error) => {

@@ -12,6 +12,9 @@ import {
 import { JobStatus } from '@/lib/client'
 import {
   deleteTranscriptionTranscriptionsTranscriptionIdDeleteMutation,
+  getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetQueryKey,
+  getTranscriptionTranscriptionsTranscriptionIdGetQueryKey,
+  listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetQueryKey,
   listTranscriptionsTranscriptionsGetQueryKey,
 } from '@/lib/client/@tanstack/react-query.gen'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -46,6 +49,23 @@ export const DeleteTranscriptionDialog = ({
     onSuccess() {
       queryClient.invalidateQueries({
         queryKey: listTranscriptionsTranscriptionsGetQueryKey(),
+      })
+      const path = { path: { transcription_id: transcription.id } }
+      queryClient.removeQueries({
+        queryKey:
+          getTranscriptionTranscriptionsTranscriptionIdGetQueryKey(path),
+      })
+      queryClient.removeQueries({
+        queryKey:
+          listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetQueryKey(
+            path
+          ),
+      })
+      queryClient.removeQueries({
+        queryKey:
+          getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetQueryKey(
+            path
+          ),
       })
       posthog.capture('deleted_transcript', {
         transcriptionId: transcription.id,

@@ -3,6 +3,7 @@
 import { GenerateSummaryDialog } from '@/components/audio/generate-summary-dialog'
 import { TranscriptionForm } from '@/components/audio/types'
 import {
+  getTranscriptionTranscriptionsTranscriptionIdGetQueryKey,
   listTranscriptionsTranscriptionsGetQueryKey,
   retryTranscriptionTranscriptionsTranscriptionIdRetryPostMutation,
 } from '@/lib/client/@tanstack/react-query.gen'
@@ -86,6 +87,11 @@ export function RetryTranscriptionDialog({
           })
           queryClient.invalidateQueries({
             queryKey: listTranscriptionsTranscriptionsGetQueryKey(),
+          })
+          queryClient.invalidateQueries({
+            queryKey: getTranscriptionTranscriptionsTranscriptionIdGetQueryKey({
+              path: { transcription_id: transcription.id },
+            }),
           })
           setOpen(false)
           router.push(`/new/status/${transcription.id}`)

@@ -4,6 +4,7 @@ import {
   createRecordingRecordingsPostMutation,
   createTranscriptionTranscriptionsPostMutation,
   getMyOrganisationsUsersMeOrganisationsGetOptions,
+  listTranscriptionsTranscriptionsGetQueryKey,
 } from '@/lib/client/@tanstack/react-query.gen'
 import { getFileExtension } from '@/lib/getFileExtension'
 import {
@@ -109,6 +110,9 @@ export const useStartTranscription = (
             language,
             meeting_datetime: toApiMeetingDatetime(meeting_datetime),
           },
+        })
+        queryClient.invalidateQueries({
+          queryKey: listTranscriptionsTranscriptionsGetQueryKey(),
         })
         // Store before navigating so the status page can read the estimate on
         // mount. Safe to await now that transcription is already created and the

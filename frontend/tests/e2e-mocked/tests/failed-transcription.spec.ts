@@ -93,6 +93,32 @@ test('retrying a failed transcription reuses the same job and goes to status', a
     recordings: meeting1Recordings,
   })
 
+  // Retry reuses the same id, so the status page revisits this transcription
+  // whose detail is cached as 'failed' (fresh under the 60s staleTime). Model
+  // the backend restarting the job: serve 'failed' until the retry POST lands,
+  // then 'in_progress'. Registered after routeFailedTranscription so these win.
+  let retried = false
+  await page.route(
+    `**/api/proxy/transcriptions/${meeting1.id}/retry`,
+    (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      retried = true
+      return route.fulfill({ status: 201, json: { id: meeting1.id } })
+    }
+  )
+  await page.route(`**/api/proxy/transcriptions/${meeting1.id}`, (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    return route.fulfill({
+      status: 200,
+      json: {
+        ...meeting1,
+        status: retried ? 'in_progress' : 'failed',
+        dialogue_entries: null,
+        error: retried ? null : 'Something exploded',
+      },
+    })
+  })
+
   await page.goto(`/transcriptions/${meeting1.id}`)
 
   const retryRequest = page.waitForRequest(
@@ -111,6 +137,14 @@ test('retrying a failed transcription reuses the same job and goes to status', a
 
   await retryRequest
   await expect(page).toHaveURL(new RegExp(`/new/status/${meeting1.id}$`))
+
+  // The status page must refetch (because the retry invalidated this
+  // transcription's cached 'failed' detail) and show processing - rather than
+  // serving the stale cached 'failed' and never polling.
+  await expect(
+    page.getByRole('heading', { name: 'Transcribing' })
+  ).toBeVisible()
+  await expect(page.getByText('Failed to process')).toHaveCount(0)
 })
 
 for (const [status, detail] of [

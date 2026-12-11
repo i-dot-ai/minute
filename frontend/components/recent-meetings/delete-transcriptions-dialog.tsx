@@ -9,7 +9,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { listTranscriptionsTranscriptionsGetQueryKey } from '@/lib/client/@tanstack/react-query.gen'
+import {
+  getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetQueryKey,
+  getTranscriptionTranscriptionsTranscriptionIdGetQueryKey,
+  listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetQueryKey,
+  listTranscriptionsTranscriptionsGetQueryKey,
+} from '@/lib/client/@tanstack/react-query.gen'
 import { deleteTranscriptionTranscriptionsTranscriptionIdDelete } from '@/lib/client/sdk.gen'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import posthog from 'posthog-js'
@@ -44,6 +49,25 @@ export const DeleteTranscriptionsDialog = ({
       queryClient.invalidateQueries({
         queryKey: listTranscriptionsTranscriptionsGetQueryKey(),
       })
+      for (const id of ids) {
+        const path = { path: { transcription_id: id } }
+        queryClient.removeQueries({
+          queryKey:
+            getTranscriptionTranscriptionsTranscriptionIdGetQueryKey(path),
+        })
+        queryClient.removeQueries({
+          queryKey:
+            listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGetQueryKey(
+              path
+            ),
+        })
+        queryClient.removeQueries({
+          queryKey:
+            getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetQueryKey(
+              path
+            ),
+        })
+      }
       posthog.capture('deleted_transcripts_bulk', { count: ids.length })
       setOpen(false)
       onDeleted()

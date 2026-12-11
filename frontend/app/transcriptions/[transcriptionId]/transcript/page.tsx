@@ -27,6 +27,7 @@ import {
 import {
   createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation,
   listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey,
+  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions,
   getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetOptions,
   getTranscriptionTranscriptionsTranscriptionIdGetOptions,
 } from '@/lib/client/@tanstack/react-query.gen'
@@ -69,6 +70,12 @@ export default function TranscriptPage({
         ? 2000
         : false,
   })
+  const { data: questionHistory } = useQuery(
+    listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions({
+      path: { transcription_id: transcriptionId },
+      query: { page_size: 50 },
+    })
+  )
 
   const [isEditing, setIsEditing] = useState(false)
   const [draftTitle, setDraftTitle] = useState('')
@@ -76,6 +83,9 @@ export default function TranscriptPage({
   const [showQAndASidePanel, setShowQAndASidePanel] = useState(false)
   const [questionId, setQuestionId] = useState<string>()
   const queryClient = useQueryClient()
+  const hasQuestionHistory = questionHistory?.items.find(
+    (item) => item.status !== 'failed'
+  )
 
   const { save: saveTitle, isPending: isSavingTitle } = useRenameTranscription({
     id: transcriptionId,
@@ -585,8 +595,9 @@ export default function TranscriptPage({
                 </div>
               )}
             </div>
-            {!isEditing && submittedTerm && (
+            {!isEditing && hasQuestionHistory && (
               <InPageSearchResults
+                historyOnlyVersion={!submittedTerm}
                 goToMatch={goToMatch}
                 showQAndASidePanel={showQAndASidePanel}
                 openQAndASidePanel={() => {

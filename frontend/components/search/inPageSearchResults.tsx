@@ -1,16 +1,14 @@
 import { TranscriptMatch } from '@/hooks/use-transcript-search'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import Link from 'next/link'
 import { RefObject } from 'react'
 
 const InPageSearchResults = ({
-  search,
-  searchInputRef,
   goToMatch,
   currentMatchIndex,
   matches,
   showQAndASidePanel,
   openQAndASidePanel,
+  historyOnlyVersion = false,
 }: {
   search: (term: string) => void
   searchInputRef: RefObject<HTMLInputElement>
@@ -19,6 +17,7 @@ const InPageSearchResults = ({
   matches: TranscriptMatch[]
   showQAndASidePanel: boolean
   openQAndASidePanel: () => void
+  historyOnlyVersion?: boolean
 }) => {
   if (!matches.length && showQAndASidePanel) {
     return null
@@ -30,7 +29,8 @@ const InPageSearchResults = ({
           className="govuk-link govuk-!-margin-left-2 text-(--govuk-link-colour)"
           onClick={openQAndASidePanel}
         >
-          Open AI summary
+          {' '}
+          {historyOnlyVersion ? 'Open search history' : 'Open AI summary'}
         </button>
       )}
       {matches.length > 0 && (

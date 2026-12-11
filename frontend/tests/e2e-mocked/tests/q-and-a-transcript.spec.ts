@@ -361,6 +361,21 @@ test.describe('question history', () => {
     await expect(historyLinks).toHaveCount(5)
   })
 
+  test('with no current search term, the search history can be opened', async ({
+    page,
+  }) => {
+    const panel = page.getByRole('complementary', { name: 'AI search results' })
+    await expect(panel).toBeHidden()
+
+    await page.getByRole('button', { name: 'Open search history' }).click()
+
+    await expect(
+      panel.getByRole('heading', { name: 'Search history' })
+    ).toBeVisible()
+    await expect(panel.getByRole('link')).toHaveCount(5)
+    await expect(panel.getByText('Query:')).toBeHidden()
+  })
+
   test('clicking a past question shows its answer without asking again', async ({
     page,
   }) => {

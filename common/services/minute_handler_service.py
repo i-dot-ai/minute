@@ -8,7 +8,6 @@ from sqlalchemy import update
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from common.convert_american_to_british_spelling import convert_american_to_british_spelling
 from common.database.postgres_database import SessionLocal
 from common.database.postgres_models import (
     ContentSource,
@@ -248,7 +247,7 @@ class MinuteHandlerService:
             template = TemplateManager.get_template(minute.template_name)
             result = await template.generate(minute)
         logger.info("%s: Successfully generated minute", minute.id)
-        return convert_american_to_british_spelling(result)
+        return result
 
     @classmethod
     def too_short_message(cls, transcript: list[DialogueEntry]) -> str:

@@ -8,7 +8,6 @@ import sentry_sdk
 
 from common.audio.ffmpeg import convert_to_mp3, get_duration, get_num_audio_channels
 from common.audio.speech_detection import SpeechCheck, detect_speech
-from common.convert_american_to_british_spelling import convert_american_to_british_spelling
 from common.database.postgres_database import SessionLocal
 from common.database.postgres_models import Recording, Transcription
 from common.services.exceptions import NoSpeechDetectedError, TranscriptionFailedError
@@ -104,11 +103,7 @@ class TranscriptionServiceManager:
         if not adapter or not adapter.is_available():
             msg = f"Transcription service {adapter_name} is not available"
             raise TranscriptionFailedError(msg)
-        transcription_job = await adapter.check(async_transcription_message_data)
-        if transcription_job.transcript and adapter is not SibrwdxAdapter:
-            for entry in transcription_job.transcript:
-                entry["text"] = convert_american_to_british_spelling(entry["text"])
-        return transcription_job
+        return await adapter.check(async_transcription_message_data)
 
     async def perform_transcription_steps(
         self, transcription: Transcription, timeout_seconds: float | None = None, attempt: int = 1, language: str = "en"

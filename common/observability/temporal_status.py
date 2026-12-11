@@ -23,6 +23,7 @@ _COMPONENTS = {
     "transcription": "TranscriptionWorkflow",
     "minute_generation": "MinuteGenerationWorkflow",
     "ai_edit": "MinuteEditWorkflow",
+    "question_answer": "QuestionAnswerWorkflow",
 }
 _CLOSED_STATUSES = {
     "Completed": "completed",

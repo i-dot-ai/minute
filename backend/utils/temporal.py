@@ -1,4 +1,6 @@
 import asyncio
+import logging
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -10,6 +12,8 @@ from common.temporal_client import get_temporal_client
 from common.workflows import search_attributes as sa
 from common.workflows.minute_version import MinuteEditInput, MinuteEditWorkflow, MinuteGenerationWorkflow
 from common.workflows.minute_version import workflow_id as minute_version_workflow_id
+from common.workflows.question_answer import QuestionAnswerWorkflow
+from common.workflows.question_answer import workflow_id as question_answer_workflow_id
 from common.workflows.transcription import TASK_QUEUE, TranscriptionWorkflow, workflow_id
 
 # On a cold start the Temporal server registers its namespace a moment after it starts serving; a
@@ -18,6 +22,7 @@ from common.workflows.transcription import TASK_QUEUE, TranscriptionWorkflow, wo
 # the workflow did start, and re-starting it would hit the id-conflict policy instead.
 _NAMESPACE_RETRY_ATTEMPTS = 10
 _NAMESPACE_RETRY_DELAY_SECONDS = 1.0
+logger = logging.getLogger(__name__)
 
 
 async def _start_workflow(
@@ -26,8 +31,8 @@ async def _start_workflow(
     workflow_id: str,
     user_id: UUID,
     transcription_id: UUID,
-    minute_id: UUID,
-    minute_version_id: UUID,
+    minute_id: UUID | None = None,
+    minute_version_id: UUID | None = None,
 ) -> None:
     """Start a run, tolerating the namespace-not-registered-yet window on a cold deploy."""
     client = await get_temporal_client()
@@ -40,16 +45,20 @@ async def _start_workflow(
                 task_queue=TASK_QUEUE,
                 search_attributes=TypedSearchAttributes(
                     [
-                        SearchAttributePair(sa.USER_ID, str(user_id)),
-                        SearchAttributePair(sa.TRANSCRIPTION_ID, str(transcription_id)),
-                        SearchAttributePair(sa.MINUTE_ID, str(minute_id)),
-                        SearchAttributePair(sa.MINUTE_VERSION_ID, str(minute_version_id)),
+                        SearchAttributePair(key, str(value))
+                        for key, value in (
+                            (sa.USER_ID, user_id),
+                            (sa.TRANSCRIPTION_ID, transcription_id),
+                            (sa.MINUTE_ID, minute_id),
+                            (sa.MINUTE_VERSION_ID, minute_version_id),
+                        )
+                        if value is not None
                     ]
                 ),
             )
             return
-        except RPCError as e:
-            if e.status != RPCStatusCode.NOT_FOUND or attempt == _NAMESPACE_RETRY_ATTEMPTS:
+        except RPCError as exc:
+            if exc.status != RPCStatusCode.NOT_FOUND or attempt == _NAMESPACE_RETRY_ATTEMPTS:
                 raise
             await asyncio.sleep(_NAMESPACE_RETRY_DELAY_SECONDS)
 
@@ -94,6 +103,32 @@ async def start_minute_generation_workflow(
         minute_id=minute_id,
         minute_version_id=minute_version_id,
     )
+
+
+async def start_question_answer_workflow(question_id: UUID, *, user_id: UUID, transcription_id: UUID) -> None:
+    try:
+        await _start_workflow(
+            QuestionAnswerWorkflow.run,
+            str(question_id),
+            workflow_id=question_answer_workflow_id(str(question_id)),
+            user_id=user_id,
+            transcription_id=transcription_id,
+        )
+    except (RPCError, ConnectionError, TimeoutError) as exc:
+        if isinstance(exc, RPCError) and exc.status not in (
+            RPCStatusCode.UNAVAILABLE,
+            RPCStatusCode.DEADLINE_EXCEEDED,
+            RPCStatusCode.UNKNOWN,
+        ):
+            raise
+        # Each question has a new workflow ID, so an existing run proves the start was accepted.
+        try:
+            client = await get_temporal_client()
+            await client.get_workflow_handle(question_answer_workflow_id(str(question_id))).describe(
+                rpc_timeout=timedelta(seconds=5)
+            )
+        except Exception:  # noqa: BLE001 # Even NOT_FOUND can precede a delayed start completing.
+            logger.warning("Question workflow start could not be confirmed; leaving the job queued for cleanup")
 
 
 async def start_minute_edit_workflow(

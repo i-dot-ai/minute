@@ -64,7 +64,7 @@ async def test_collection_uses_start_close_and_all_running_scopes(monkeypatch):
     response = await temporal_status._collect_status(600)  # noqa: SLF001
 
     transcription = response.components["transcription"]
-    assert set(response.components) == {"transcription", "minute_generation", "ai_edit"}
+    assert set(response.components) == {"transcription", "minute_generation", "ai_edit", "question_answer"}
     assert response.window_end - response.window_start == timedelta(minutes=10)
     assert transcription.counts.started == 10
     assert transcription.counts.in_progress == 7
@@ -81,12 +81,12 @@ async def test_collection_uses_start_close_and_all_running_scopes(monkeypatch):
     running_queries = [query for query in queries if 'ExecutionStatus = "Running"' in query]
     closed_queries = [query for query in queries if "CloseTime" in query]
     started_queries = [query for query in queries if "StartTime >=" in query]
-    assert len(running_queries) == 6
+    assert len(running_queries) == 8
     assert all("StartTime >=" not in query for query in running_queries)
     assert all("CloseTime" not in query for query in running_queries)
-    assert len(closed_queries) == 6
+    assert len(closed_queries) == 8
     assert all("StartTime >=" not in query for query in closed_queries)
-    assert len(started_queries) == 3
+    assert len(started_queries) == 4
     assert all("StartTime <" in query for query in started_queries)
     # Response must contain no execution identifiers or payloads.
     assert "workflow_id" not in response.model_dump_json()
@@ -106,7 +106,7 @@ async def test_overflow_omits_timings_not_counts(monkeypatch):
     monkeypatch.setattr(temporal_status, "get_temporal_client", AsyncMock(return_value=client))
     response = await temporal_status._collect_status(600)  # noqa: SLF001
     assert response.partial is True
-    assert response.summary.in_progress == 6_000
+    assert response.summary.in_progress == 8_000
     for component in response.components.values():
         assert component.in_progress_age_seconds.truncated is True
         assert component.in_progress_age_seconds.p99 is None

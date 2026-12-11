@@ -16,6 +16,7 @@ import pytest
 import pytest_asyncio
 from sqlmodel import col, delete
 from sqlmodel.ext.asyncio.session import AsyncSession
+from temporalio.testing import ActivityEnvironment
 
 from common.auth import get_user_info
 from common.database.postgres_database import async_engine
@@ -26,6 +27,7 @@ from common.database.postgres_models import (
     Recording,
     Transcription,
 )
+from common.workflows.activities import cleanup
 from tests.utils import get_or_create_user, get_test_client
 
 SEED_TIME = datetime.now(UTC) - timedelta(minutes=10)
@@ -265,6 +267,33 @@ async def test_retry_resets_existing_transcription(failed_transcription, started
     published = started_workflows
     assert len(published) == 1
     assert published[0] == (transcription_id, minute_id)
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_cleanup_keeps_freshly_retried_summary_queued(failed_transcription, monkeypatch):
+    version_id = failed_transcription["minute_version_id"]
+    async with AsyncSession(async_engine) as session:
+        version = await session.get(MinuteVersion, version_id)
+        version.created_datetime = datetime.now(UTC) - timedelta(days=3)
+        await session.commit()
+    async with get_test_client() as api:
+        response = await api.post(
+            f"/transcriptions/{failed_transcription['transcription_id']}/retry", json={"template_name": "General"}
+        )
+    assert response.status_code == 201
+    async with async_engine.connect() as connection:
+        transaction = await connection.begin()
+        monkeypatch.setattr(
+            cleanup, "AsyncSession", lambda _: AsyncSession(connection, join_transaction_mode="create_savepoint")
+        )
+        try:
+            await ActivityEnvironment().run(cleanup.cleanup_failed_records)
+            async with AsyncSession(connection) as session:
+                version = await session.get(MinuteVersion, version_id)
+                assert version.status == JobStatus.AWAITING_START
+                assert version.error is None
+        finally:
+            await transaction.rollback()
 
 
 @pytest.mark.asyncio(loop_scope="session")

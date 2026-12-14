@@ -1,21 +1,55 @@
+import json
 import logging
 from typing import Any, TypeVar
 
-import aioboto3
+from aiobotocore.session import get_session
 from botocore.config import Config
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from .base import ModelAdapter, StructuredOutputError
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
-# TODO(MIN-214): replace the tool with Bedrock's built-in structured output (outputConfig with a JSON schema).
-# MIN-214
-# That needs botocore 1.43+, and aioboto3 currently holds botocore at 1.37.
-STRUCTURED_OUTPUT_INSTRUCTION = (
-    "Give your answer by calling the record_response tool exactly once. Do not reply with plain text."
+# Keywords Bedrock structured output rejects. Pydantic still enforces them when the reply is validated.
+UNSUPPORTED_SCHEMA_KEYWORDS = frozenset(
+    {
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+    }
 )
+
+
+def to_output_schema(schema: Any) -> Any:
+    """Make a Pydantic JSON schema acceptable to Bedrock structured output.
+
+    Every object gets `additionalProperties: false` (Bedrock requires it) and unsupported
+    constraint keywords are removed. Property names are left alone, so a field called
+    `minimum` survives.
+    """
+    if isinstance(schema, list):
+        return [to_output_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    result: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key in UNSUPPORTED_SCHEMA_KEYWORDS:
+            continue
+        if key in {"properties", "$defs"}:
+            result[key] = {name: to_output_schema(sub) for name, sub in value.items()}
+        else:
+            result[key] = to_output_schema(value)
+    if result.get("type") == "object" or "properties" in result:
+        result["additionalProperties"] = False
+    return result
 
 
 class BedrockModelAdapter(ModelAdapter):
@@ -40,7 +74,7 @@ class BedrockModelAdapter(ModelAdapter):
             retries={"total_max_attempts": 1, "mode": "standard"},
             read_timeout=read_timeout_seconds,
         )
-        self._session = aioboto3.Session()
+        self._session = get_session()
 
     @staticmethod
     def convert_messages(messages: list[dict[str, str]]) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
@@ -70,7 +104,7 @@ class BedrockModelAdapter(ModelAdapter):
         return system, conversation
 
     async def _converse(
-        self, messages: list[dict[str, str]], tool_config: dict[str, Any] | None = None
+        self, messages: list[dict[str, str]], output_config: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         system, conversation = self.convert_messages(messages)
         request: dict[str, Any] = {
@@ -80,9 +114,9 @@ class BedrockModelAdapter(ModelAdapter):
         }
         if system:
             request["system"] = system
-        if tool_config:
-            request["toolConfig"] = tool_config
-        async with self._session.client(
+        if output_config:
+            request["outputConfig"] = output_config
+        async with self._session.create_client(
             "bedrock-runtime", region_name=self._region, config=self._client_config
         ) as client:
             return await client.converse(**request)
@@ -98,33 +132,34 @@ class BedrockModelAdapter(ModelAdapter):
             )
 
     @staticmethod
-    def _content_blocks(response: dict[str, Any]) -> list[dict[str, Any]]:
-        return response.get("output", {}).get("message", {}).get("content", [])
+    def _text(response: dict[str, Any]) -> str:
+        blocks = response.get("output", {}).get("message", {}).get("content", [])
+        return "".join(block["text"] for block in blocks if "text" in block)
 
     async def chat(self, messages: list[dict[str, str]]) -> str:
         response = await self._converse(messages)
         self._warn_if_truncated(response)
-        return "".join(block["text"] for block in self._content_blocks(response) if "text" in block)
+        return self._text(response)
 
     async def structured_chat(self, messages: list[dict[str, str]], response_format: type[T]) -> T:
-        tool_config = {
-            "tools": [
-                {
-                    "toolSpec": {
-                        "name": "record_response",
-                        "description": f"Record the response as a {response_format.__name__}.",
-                        "inputSchema": {"json": response_format.model_json_schema()},
+        output_config = {
+            "textFormat": {
+                "type": "json_schema",
+                "structure": {
+                    "jsonSchema": {
+                        "name": response_format.__name__,
+                        "schema": json.dumps(to_output_schema(response_format.model_json_schema())),
                     }
-                }
-            ],
-            "toolChoice": {"auto": {}},
+                },
+            }
         }
-        response = await self._converse(
-            [*messages, {"role": "system", "content": STRUCTURED_OUTPUT_INSTRUCTION}], tool_config=tool_config
-        )
+        response = await self._converse(messages, output_config=output_config)
         self._warn_if_truncated(response)
-        for block in self._content_blocks(response):
-            if "toolUse" in block:
-                return response_format.model_validate(block["toolUse"]["input"])
-        msg = f"{self._model_id} did not call the record_response tool " f"(stop_reason: {response.get('stopReason')})"
-        raise StructuredOutputError(msg)
+        try:
+            return response_format.model_validate_json(self._text(response))
+        except ValidationError as e:
+            msg = (
+                f"{self._model_id} did not return a valid {response_format.__name__} "
+                f"(stop_reason: {response.get('stopReason')})"
+            )
+            raise StructuredOutputError(msg) from e

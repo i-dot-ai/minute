@@ -79,6 +79,13 @@ class GeminiModelAdapter(ModelAdapter):
                 logger.warning(msg)
         return gemini_messages, Content(parts=[Part.from_text(text=instruction) for instruction in system_instructions])
 
+    @staticmethod
+    def _check_completion(response: types.GenerateContentResponse) -> None:
+        reason = response.candidates[0].finish_reason if response.candidates else None
+        if reason != types.FinishReason.STOP:
+            msg = f"Unusable Gemini response (finish_reason: {reason})"
+            raise StructuredOutputError(msg)
+
     async def structured_chat(self, messages: list[dict[str, str]], response_format: type[T]) -> T:
         contents, system_instruction = self._convert_openai_messages_to_gemini(messages)
         response = await self.client.aio.models.generate_content(
@@ -92,6 +99,7 @@ class GeminiModelAdapter(ModelAdapter):
                 }
             ),
         )
+        self._check_completion(response)
         if response.parsed is None:
             # Unparseable or cut-off JSON: raise the error callers retry, not an AttributeError later on.
             msg = f"Gemini returned no parseable {response_format.__name__}"
@@ -105,4 +113,9 @@ class GeminiModelAdapter(ModelAdapter):
             model=self._model,
             config=self.generate_content_config.model_copy(update={"system_instruction": system_instruction}),
         )
-        return response.text
+        self._check_completion(response)
+        text = response.text
+        if not text or not text.strip():
+            msg = "Gemini returned no text"
+            raise StructuredOutputError(msg)
+        return text

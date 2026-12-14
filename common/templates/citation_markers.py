@@ -7,6 +7,7 @@ means lines 12, 13 and 14.
 import html
 import logging
 import re
+from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 
@@ -14,14 +15,14 @@ logger = logging.getLogger(__name__)
 _EXISTING_MARKERS = re.compile(r"\s*\[\d+(?:\s*[-\u2013,]\s*\d+)*\]")
 _FINAL_PUNCTUATION = re.compile(r"[.!?…]+$")
 # Markdown that would start a heading, list or numbered list at the start of a line (">" is escaped as HTML).
-_BLOCK_START = re.compile(r"^(#{1,6}(?=\s)|[+*-](?=\s)|\d+(?=[.)]\s))")
+_BLOCK_START = re.compile(r"^(#{1,6}(?=\s|$)|\+(?=\s|$)|-(?=[\s-]|$)|=+$|\d+(?=[.)](?:\s|$)))")
 
 
 def markdown_inline(text: str) -> str:
-    """Model or user text as one line of plain inline Markdown: whitespace collapsed (so it can't add headings or
-    list items on new lines), HTML escaped (the Markdown renderer passes raw HTML through), and anything that
-    would start a heading or list at its start escaped."""
+    """Keep user and model text on one line, escaping HTML, inline Markdown and block prefixes."""
     text = html.escape(" ".join(text.split()), quote=False)
+    # Escape input before appending our own citation markers.
+    text = re.sub(r"([\\\[\]`*_~|])", r"\\\1", text)
     match = _BLOCK_START.match(text)
     if not match:
         return text
@@ -66,3 +67,20 @@ def with_citations(text: str, citations: list[int], transcript_length: int) -> s
 def heading_text(text: str) -> str:
     """A heading, label or title as inline Markdown, without anything the editor would link as a citation."""
     return markdown_inline(_EXISTING_MARKERS.sub("", text))
+
+
+@dataclass
+class PointRenderer:
+    """Count usable points and missing citations without logging meeting text."""
+
+    transcript_length: int
+    total: int = 0
+    uncited: int = 0
+
+    def render(self, text: str, citations: list[int]) -> str:
+        rendered = with_citations(text, citations, self.transcript_length)
+        if rendered:
+            self.total += 1
+            if not any(0 <= n < self.transcript_length for n in citations):
+                self.uncited += 1
+        return rendered

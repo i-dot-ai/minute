@@ -1,5 +1,8 @@
 import logging
 
+import mistune
+import pytest
+
 from common.templates.citation_markers import citation_markers, with_citations
 
 
@@ -59,3 +62,22 @@ def test_point_text_cannot_start_a_block():
     assert with_citations("# Big.", [1], 10) == "\\# Big [1]."
     assert with_citations("1. First.", [1], 10) == "1\\. First [1]."
     assert with_citations("> Quote.", [1], 10) == "&gt; Quote [1]."  # escaped HTML can't start a quote
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[report](https://example.org)",
+        "![photo](image)",
+        r"\[report](url)",
+        "**bold**",
+        "---",
+        "-- -",
+        "- - -",
+        "`code`",
+    ],
+)
+def test_inline_text_cannot_create_markdown_elements(text):
+    plain = with_citations(text, [], 10)
+    assert mistune.html(f"- {plain}") == f"<ul>\n<li>{text}</li>\n</ul>\n"
+    assert "[2-3]" in mistune.html(with_citations(text, [2, 3], 10))

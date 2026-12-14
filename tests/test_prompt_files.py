@@ -46,3 +46,16 @@ def test_missing_variable_raises():
 
 def test_check_prompts_passes():
     check_prompts()
+
+
+def test_check_prompts_rejects_missing_task(monkeypatch):
+    monkeypatch.setattr(files, "_manifest", lambda: {"system": {"minutes": "v1"}})
+    with pytest.raises(ValueError, match="Missing prompts: .*tasks.general"):
+        check_prompts()
+
+
+def test_check_prompts_rejects_task_without_samples(monkeypatch):
+    manifest = {"system": {"minutes": "v1"}, "tasks": {"general": "v1", "user_template": "v1", "extra": "v1"}}
+    monkeypatch.setattr(files, "_manifest", lambda: manifest)
+    with pytest.raises(ValueError, match="missing sample variables: .*tasks.extra"):
+        check_prompts()

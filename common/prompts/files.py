@@ -57,9 +57,17 @@ def render_prompt(key: str, **variables: object) -> str:
 
 
 def check_prompts() -> None:
-    """Render every prompt in the manifest with each of its sample variable sets, raising on the first failure."""
-    for section, names in _manifest().items():
-        for name in names:
-            key = f"{section}.{name}"
-            for variables in SAMPLE_VARIABLES[key]:
-                render_prompt(key, **variables)
+    """Check that every required prompt is declared and every declared prompt has sample inputs."""
+    declared = {f"{section}.{name}" for section, names in _manifest().items() for name in names}
+    missing = SAMPLE_VARIABLES.keys() - declared
+    if missing:
+        msg = f"Missing prompts: {sorted(missing)}"
+        raise ValueError(msg)
+    unexpected = declared - SAMPLE_VARIABLES.keys()
+    if unexpected:
+        msg = f"Prompts missing sample variables: {sorted(unexpected)}"
+        raise ValueError(msg)
+
+    for key, samples in SAMPLE_VARIABLES.items():
+        for variables in samples:
+            render_prompt(key, **variables)

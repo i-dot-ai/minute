@@ -133,8 +133,17 @@ class BedrockModelAdapter(ModelAdapter):
 
     @staticmethod
     def _text(response: dict[str, Any]) -> str:
+        reason = response.get("stopReason")
         blocks = response.get("output", {}).get("message", {}).get("content", [])
-        return "".join(block["text"] for block in blocks if "text" in block)
+
+        text = "".join(block["text"] for block in blocks if "text" in block)
+
+        if reason != "end_turn" or not text.strip():
+            message = f"Unusable Bedrock response (stop_reason: {reason})"
+            raise StructuredOutputError(message)
+
+        return text
+
 
     async def chat(self, messages: list[dict[str, str]]) -> str:
         response = await self._converse(messages)

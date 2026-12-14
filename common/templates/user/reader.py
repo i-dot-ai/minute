@@ -194,7 +194,9 @@ def _lines(content: str) -> list[_Line]:
     for node in soup.descendants:
         if isinstance(node, Tag):
             is_line = (
-                node.name in _HEADING_TAGS or node.name in {"p", "pre"} or (node.name == "li" and not node.find("p"))
+                node.name in _HEADING_TAGS
+                or node.name in {"p", "pre"}
+                or (node.name == "li" and not node.find("p", recursive=False))
             )
             if is_line and node.find_parent("pre") is None:
                 lines += _element_lines(node)
@@ -219,10 +221,13 @@ def _is_repeating(title: str, titles: list[str]) -> bool:
 
 def _section(parts: _SectionParts) -> Section:
     titles = [sub.title for sub in parts.subsections]
-    fixed = tuple(
-        Subsection(sub.title, sub.block()) for sub in parts.subsections if not _is_repeating(sub.title, titles)
-    )
     examples = [sub for sub in parts.subsections if _is_repeating(sub.title, titles)]
+    # The schema has one repeating block per section. Keep unrelated examples separate and in order.
+    kinds = {re.sub(r"\s+\d+$", "", sub.title.strip("[]").strip()).casefold() for sub in examples}
+    if len(kinds) > 1:
+        examples = []
+
+    fixed = tuple(Subsection(sub.title, sub.block()) for sub in parts.subsections if sub not in examples)
     repeating = None
     repeating_at = 0
     if examples:

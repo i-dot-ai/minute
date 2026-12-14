@@ -193,3 +193,21 @@ def test_colon_outside_the_bold_is_still_a_field():
     block = read_document_template("<h2>A</h2><p><strong>Attendees</strong>: names</p><p><strong>Time</strong>:</p>")
     fields = block.sections[0].block.fields
     assert [(f.label, f.guidance) for f in fields] == [("Attendees", "names"), ("Time", "")]
+
+
+def test_unrelated_examples_preserve_separate_guidance():
+    section = read_document_template(
+        "<h2>Update</h2><h3>[Member 1]</h3><p>Progress</p><h3>[Risk 1]</h3><p>Impact</p>"
+    ).sections[0]
+    assert section.repeating is None
+    assert [(sub.title, sub.block.guidance) for sub in section.subsections] == [
+        ("[Member 1]", "Progress"),
+        ("[Risk 1]", "Impact"),
+    ]
+
+
+def test_nested_list_keeps_parent_and_child_once():
+    section = read_document_template(
+        "<h2>Accounts</h2><ul><li>Financial risks<ul><li><p>Include overspending</p></li></ul></li></ul>"
+    ).sections[0]
+    assert section.block.guidance == "- Financial risks\n- Include overspending"

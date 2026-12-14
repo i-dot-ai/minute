@@ -144,7 +144,6 @@ class BedrockModelAdapter(ModelAdapter):
 
         return text
 
-
     async def chat(self, messages: list[dict[str, str]]) -> str:
         response = await self._converse(messages)
         self._warn_if_truncated(response)
@@ -166,7 +165,7 @@ class BedrockModelAdapter(ModelAdapter):
         self._warn_if_truncated(response)
         try:
             return response_format.model_validate_json(self._text(response))
-        except ValidationError as e:
+        except ValidationError:
             msg = (
                 f"{self._model_id} did not return a valid {response_format.__name__} "
                 f"(stop_reason: {response.get('stopReason')})"

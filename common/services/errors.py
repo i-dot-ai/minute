@@ -59,6 +59,11 @@ def is_transient(error: BaseException) -> bool:
     if isinstance(error, ClientError):
         status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
         code = error.response.get("Error", {}).get("Code", "")
+        # Bedrock wraps the model's HTTP status in a 424 response.
+        if code == "ModelErrorException" and status == httpx.codes.FAILED_DEPENDENCY:
+            original = error.response.get("originalStatusCode")
+            if isinstance(original, int):
+                status = original
         return (
             status in TRANSIENT_STATUS_CODES
             or status >= httpx.codes.INTERNAL_SERVER_ERROR

@@ -204,14 +204,13 @@ class TestTranscriptionServiceManager:
     async def test_welsh_check_preserves_text(self, monkeypatch, manager):
         monkeypatch.setitem(manager._available_adapters, "sibrwdx", SibrwdxAdapter)  # noqa: SLF001
         monkeypatch.setattr(SibrwdxAdapter, "is_available", lambda: True)
-        convert = Mock()
-        monkeypatch.setattr(transcription_manager, "convert_american_to_british_spelling", convert)
         job = TranscriptionJobMessageData(
             transcription_service="sibrwdx",
             transcript=[{"speaker": "A", "text": "Bore da", "start_time": 0.0, "end_time": 1.0}],
         )
-        assert await manager.check_transcription("sibrwdx", job) is job
-        convert.assert_not_called()
+        result = await manager.check_transcription("sibrwdx", job)
+        assert result is job
+        assert result.transcript[0]["text"] == "Bore da"
 
     @pytest.mark.asyncio
     async def test_welsh_call_passes_transcription_id(
@@ -237,15 +236,13 @@ class TestTranscriptionServiceManager:
         )
 
     @pytest.mark.asyncio
-    @patch("common.services.transcription_services.transcription_manager.convert_american_to_british_spelling")
-    async def test_check_transcription_success(self, mock_convert_spelling, manager, sample_message_data):
-        """Test successful transcription check."""
-        mock_convert_spelling.return_value = "Test transcript (British)"
+    async def test_check_transcription_preserves_text(self, manager, sample_message_data):
+        sample_message_data.transcript[0]["text"] = "Please circulate the draft minutes."
 
         result = await manager.check_transcription("MockAdapter1", sample_message_data)
 
         assert result.job_name == "test_job"
-        mock_convert_spelling.assert_called_once()
+        assert result.transcript[0]["text"] == "Please circulate the draft minutes."
 
     @pytest.mark.asyncio
     async def test_check_transcription_adapter_not_available(self, manager):

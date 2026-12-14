@@ -1,8 +1,13 @@
 """Guards against model output that Markdown rendering turns into a broken minute."""
 
-import mistune
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
-from common.services.minute_handler_service import strip_document_code_fence
+import mistune
+import pytest
+
+from common.services.minute_handler_service import MinuteHandlerService, strip_document_code_fence
+from common.services.template_manager import TemplateManager
 from common.templates.citations import (
     combine_consecutive_citations,
     strip_preamble,
@@ -67,3 +72,29 @@ def test_strip_document_code_fence():
     # The reason for stripping: a fenced minute renders as one code block instead of headings.
     assert "<pre>" in mistune.html(fenced)
     assert "<h1>" in mistune.html(strip_document_code_fence(fenced))
+
+
+@pytest.mark.asyncio
+async def test_generate_minutes_preserves_template_spelling(monkeypatch):
+    draft = "Please circulate the draft minutes."
+    template = SimpleNamespace(generate=AsyncMock(return_value=f"```markdown\n{draft}\n```"))
+    monkeypatch.setattr(TemplateManager, "get_template", lambda _name: template)
+    monkeypatch.setattr(MinuteHandlerService, "is_too_short", lambda _entries: False)
+    minute = SimpleNamespace(
+        id="minute-1",
+        user_template_id=None,
+        template_name="General",
+        transcription=SimpleNamespace(dialogue_entries=[]),
+    )
+
+    assert await MinuteHandlerService.generate_minutes(minute) == f"<p>{draft}</p>\n"
+
+
+@pytest.mark.asyncio
+async def test_short_meeting_preserves_turns_as_plain_text(monkeypatch):
+    monkeypatch.setattr(MinuteHandlerService, "is_too_short", lambda _entries: True)
+    entries = [{"speaker": "<b>Sam</b>", "text": "[report](url)\n## Heading"}, {"speaker": "Jo", "text": "Thanks"}]
+    minute = SimpleNamespace(id="short", transcription=SimpleNamespace(dialogue_entries=entries))
+    html = await MinuteHandlerService.generate_minutes(minute)
+    assert "<p>&lt;b&gt;Sam&lt;/b&gt;: [report](url) ## Heading</p>" in html
+    assert "<p>Jo: Thanks</p>" in html

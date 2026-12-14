@@ -8,7 +8,6 @@ from sqlalchemy import update
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from common.convert_american_to_british_spelling import convert_american_to_british_spelling
 from common.database.postgres_database import SessionLocal
 from common.database.postgres_models import (
     ContentSource,
@@ -18,7 +17,6 @@ from common.database.postgres_models import (
     MinuteVersion,
     UserTemplate,
 )
-from common.format_transcript import transcript_as_speaker_and_utterance
 from common.llm.client import ModelTier, get_chatbot
 from common.prompts import get_ai_edit_initial_messages
 from common.services.errors import is_transient
@@ -26,6 +24,7 @@ from common.services.job_claim import claim_job
 from common.services.posthog_client import capture_event
 from common.services.template_manager import TemplateManager
 from common.settings import get_settings, get_structured_logger
+from common.templates.citation_markers import markdown_inline
 from common.templates.user_template import generate_user_template
 
 settings = get_settings()
@@ -248,12 +247,15 @@ class MinuteHandlerService:
             template = TemplateManager.get_template(minute.template_name)
             result = await template.generate(minute)
         logger.info("%s: Successfully generated minute", minute.id)
-        return convert_american_to_british_spelling(result)
+        return result
 
     @classmethod
     def too_short_message(cls, transcript: list[DialogueEntry]) -> str:
-        return f"""Short meeting detected. Minutes not available.
-         Please try again with a longer meeting. Transcript is: {transcript_as_speaker_and_utterance(transcript)}"""
+        turns = [markdown_inline(f"{entry['speaker']}: {entry['text']}") for entry in transcript]
+        return (
+            "Short meeting detected. Minutes not available. Please try again with a longer meeting. Transcript is:\n\n"
+            + "\n\n".join(turns)
+        )
 
     @classmethod
     def is_too_short(cls, dialogue_entries: list[DialogueEntry]) -> bool:

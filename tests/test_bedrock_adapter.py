@@ -9,6 +9,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import BaseModel, Field
+from temporalio.api.failure.v1 import Failure
+from temporalio.converter import DataConverter
 
 from common.llm.adapters.bedrock import (
     BedrockModelAdapter,
@@ -82,10 +84,10 @@ async def test_chat_joins_text_blocks_and_ignores_others():
 
 
 @pytest.mark.asyncio
-async def test_chat_warns_when_max_tokens_reached(caplog):
+async def test_chat_warns_and_raises_when_max_tokens_reached(caplog):
     adapter = _adapter()
     adapter._converse = AsyncMock(return_value=_response({"text": "Truncated"}, stop_reason="max_tokens"))
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING), pytest.raises(StructuredOutputError, match="max_tokens"):
         await adapter.chat([{"role": "user", "content": "Hi"}])
     assert "max output tokens reached" in caplog.text
 
@@ -107,7 +109,12 @@ async def test_structured_chat_sends_json_schema_and_parses_reply():
 
 @pytest.mark.parametrize(
     ("text", "stop_reason"),
-    [('{"color": "red", "bedr', "max_tokens"), ("", "refusal"), ('{"color": "red"}', "end_turn")],
+    [
+        ('{"color": "red", "bedrooms": 3}', "max_tokens"),
+        ('{"color": "red", "bedr', "max_tokens"),
+        ("", "refusal"),
+        ('{"color": "red"}', "end_turn"),
+    ],
 )
 @pytest.mark.asyncio
 async def test_structured_chat_raises_when_reply_does_not_validate(text, stop_reason):
@@ -175,3 +182,26 @@ async def test_chatbot_structured_chat_sends_history():
         {"role": "user", "content": "Second question"},
     ]
     assert chatbot.messages[-1] == {"role": "assistant", "content": House(color="red", bedrooms=3).model_dump_json()}
+
+
+@pytest.mark.parametrize(("text", "reason"), [(" ", "end_turn"), ("partial", "content_filtered"), ("", "end_turn")])
+@pytest.mark.asyncio
+async def test_chat_rejects_unusable_text(text, reason):
+    adapter = _adapter()
+    adapter._converse = AsyncMock(return_value=_response({"text": text}, stop_reason=reason))
+    with pytest.raises(StructuredOutputError, match=reason):
+        await adapter.chat([{"role": "user", "content": "Hi"}])
+
+
+@pytest.mark.asyncio
+async def test_temporal_failure_omits_validation_input():
+    adapter = _adapter()
+    payload = json.dumps({"color": "red", "bedrooms": "confidential-example"})
+    adapter._converse = AsyncMock(return_value=_response({"text": payload}))
+    with pytest.raises(StructuredOutputError) as caught:
+        await adapter.structured_chat([{"role": "user", "content": "Hi"}], House)
+
+    failure = Failure()
+    await DataConverter.default.encode_failure(caught.value, failure)
+    assert "House" in failure.message
+    assert b"confidential-example" not in failure.SerializeToString()

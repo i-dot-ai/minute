@@ -106,22 +106,44 @@ def test_actions_and_decisions_formats():
     assert "- Pause hires until March [3]. Agreed by Priya. Disagreement: Tom preferred May." in md
 
 
-def test_agenda_titles_replaced_by_position():
+def test_agenda_keeps_original_wording():
     items = [
-        DiscussionItem(title="budget stuff", points=[p("A.", 1)]),
+        DiscussionItem(title=" PILOT   budget ", points=[p("A.", 1)]),
         DiscussionItem(title="Other business", points=[p("B.", 2)]),
     ]
     md = render_general(minimal(items=items), 20, ["Pilot budget"])
     assert "### Pilot budget" in md
     assert "### Other business" in md
-    assert "budget stuff" not in md
 
 
-def test_agenda_count_mismatch_keeps_model_titles(caplog):
-    with caplog.at_level(logging.WARNING):
-        md = render_general(minimal(items=[DiscussionItem(title="Only one", points=[p("A.", 1)])]), 20, ["One", "Two"])
-    assert "### Only one" in md
-    assert "agenda" in caplog.text.lower()
+@pytest.mark.parametrize(
+    "titles",
+    [
+        ["Hiring", "Budget"],
+        ["Budget"],
+        ["Budget", "Other business"],
+        ["Budget", "Hiring", "Unrelated"],
+        ["Budget", "Hiring", "AOB", "AOB"],
+    ],
+)
+def test_rejects_mismatched_agenda(titles):
+    items = [DiscussionItem(title=title, points=[p("A.", 1)]) for title in titles]
+    with pytest.raises(StructuredOutputError, match="agenda"):
+        render_general(minimal(items=items), 20, ["Budget", "Hiring"])
+
+
+def test_placeholders_do_not_count_as_discussion():
+    items = [DiscussionItem(title="Budget", points=[]), DiscussionItem(title="Hiring", points=[p("[2]", 2)])]
+    with pytest.raises(StructuredOutputError, match="discussion"):
+        render_general(minimal(items=items), 20, ["Budget", "Hiring"])
+
+
+def test_uncited_general_points_are_counted(caplog, monkeypatch):
+    monkeypatch.setattr(logging.getLogger("common.templates.default.general_minutes"), "disabled", False)
+    with caplog.at_level(logging.INFO):
+        md = render_general(minimal(next_steps=[p("Follow up.")]), 20, [])
+    assert "Follow up." in md
+    assert "1 of 4 points" in caplog.text
 
 
 def test_empty_summary_or_items_raises():
@@ -162,7 +184,7 @@ def test_summary_of_only_empty_points_raises():
 
 
 def test_agenda_item_with_no_points_says_not_discussed():
-    items = [DiscussionItem(title="x", points=[p("A.", 1)]), DiscussionItem(title="y", points=[])]
+    items = [DiscussionItem(title="Budget", points=[p("A.", 1)]), DiscussionItem(title="Research", points=[])]
     md = render_general(minimal(items=items), 20, ["Budget", "Research"])
     assert "### Research\n- Not discussed in the meeting." in md
 
@@ -180,16 +202,15 @@ def test_model_item_with_no_points_is_dropped():
 def test_any_other_business_and_aob_count_as_other_business():
     for other in ["Any other business", "AOB", " any other business "]:
         items = [
-            DiscussionItem(title="budget stuff", points=[p("A.", 1)]),
+            DiscussionItem(title=" PILOT   budget ", points=[p("A.", 1)]),
             DiscussionItem(title=other, points=[p("B.", 2)]),
         ]
         md = render_general(minimal(items=items), 20, ["Pilot budget"])
         assert "### Pilot budget" in md
-        assert "budget stuff" not in md
 
 
 def test_headings_escape_html():
-    items = [DiscussionItem(title="x", points=[p("A.", 1)])]
+    items = [DiscussionItem(title="<img src=x onerror=alert(1)> & co", points=[p("A.", 1)])]
     md = render_general(minimal(items=items), 20, ["<img src=x onerror=alert(1)> & co"])
     assert "### &lt;img src=x onerror=alert(1)&gt; &amp; co" in md
     assert "<img" not in md
@@ -208,3 +229,17 @@ def test_speaker_label_owners_and_deciders_are_treated_as_missing():
     assert "- Pause hires [3]." in md
     assert "SPEAKER_1" not in md
     assert "spk_0" not in md
+
+
+def test_metadata_is_inline_and_cannot_supply_citations():
+    value = "<b>Test</b> [99]\n[link](url)"
+    minutes = minimal(
+        attendees=[Attendee(name=value, role=value)],
+        items=[DiscussionItem(title=value, points=[p("Discussed.", 1)])],
+        decisions=[Decision(decision=p("Agreed.", 2), made_by=value, dissent=value)],
+        actions=[Action(task=p("Review.", 3), owner=value, due=value)],
+    )
+    md = render_general(minutes, 20, [])
+    assert md.count(r"&lt;b&gt;Test&lt;/b&gt; \[link\](url)") == 7
+    assert "[99]" not in md
+    assert "Agreed [2]." in md

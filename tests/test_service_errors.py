@@ -61,3 +61,11 @@ def test_storage_status_codes(status, code, expected):
 def test_bedrock_error_codes(status, code, expected):
     error = ClientError({"ResponseMetadata": {"HTTPStatusCode": status}, "Error": {"Code": code}}, "Converse")
     assert is_transient(error) is expected
+
+
+@pytest.mark.parametrize(("original", "retry"), [(429, True), (503, True), (400, False), (None, False), ("503", False)])
+def test_bedrock_model_error(original, retry):
+    response = {"ResponseMetadata": {"HTTPStatusCode": 424}, "Error": {"Code": "ModelErrorException"}}
+    if original is not None:
+        response["originalStatusCode"] = original
+    assert is_transient(ClientError(response, "Converse")) is retry

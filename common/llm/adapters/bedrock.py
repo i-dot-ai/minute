@@ -162,4 +162,4 @@ class BedrockModelAdapter(ModelAdapter):
                 f"{self._model_id} did not return a valid {response_format.__name__} "
                 f"(stop_reason: {response.get('stopReason')})"
             )
-            raise StructuredOutputError(msg) from e
+            raise StructuredOutputError(msg) from None

@@ -88,3 +88,13 @@ async def test_generate_minutes_preserves_template_spelling(monkeypatch):
     )
 
     assert await MinuteHandlerService.generate_minutes(minute) == f"<p>{draft}</p>\n"
+
+
+@pytest.mark.asyncio
+async def test_short_meeting_preserves_turns_as_plain_text(monkeypatch):
+    monkeypatch.setattr(MinuteHandlerService, "is_too_short", lambda _entries: True)
+    entries = [{"speaker": "<b>Sam</b>", "text": "[report](url)\n## Heading"}, {"speaker": "Jo", "text": "Thanks"}]
+    minute = SimpleNamespace(id="short", transcription=SimpleNamespace(dialogue_entries=entries))
+    html = await MinuteHandlerService.generate_minutes(minute)
+    assert "<p>&lt;b&gt;Sam&lt;/b&gt;: [report](url) ## Heading</p>" in html
+    assert "<p>Jo: Thanks</p>" in html

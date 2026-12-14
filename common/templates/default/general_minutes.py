@@ -5,14 +5,14 @@ change them only with a new version of ``tasks/general``). Code, not the model, 
 the Markdown, the citation markers and the lines shown for empty sections.
 """
 
-import html
 import logging
 import re
 
 from pydantic import BaseModel, Field
 
 from common.llm.adapters import StructuredOutputError
-from common.templates.citation_markers import with_citations
+from common.prompts.messages import escape_user_text
+from common.templates.citation_markers import PointRenderer, heading_text
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,9 @@ def _sentence(text: str) -> str:
 def _person(name: str | None) -> str | None:
     """A named person, or None for a blank name or a speaker label such as ``SPEAKER_1``."""
     name = (name or "").strip()
-    return name if name and not _SPEAKER_LABEL.match(name) else None
+    if not name or _SPEAKER_LABEL.match(name):
+        return None
+    return heading_text(name) or None
 
 
 def _section(heading: str, lines: list[str], empty: str | None = None) -> str:
@@ -96,84 +98,99 @@ def _section(heading: str, lines: list[str], empty: str | None = None) -> str:
     return "\n".join([heading, *lines])
 
 
-def _titles(items: list[DiscussionItem], agenda: list[str]) -> tuple[list[str], int]:
-    """Each item's heading, and how many of the items are agenda items.
+def _normalise(title: str) -> str:
+    return " ".join(escape_user_text(title).split()).casefold()
 
-    Where the items line up with the agenda (optionally followed by an "Other business" item), the headings are
-    the user's agenda lines; otherwise they are the model's titles and no item counts as an agenda item.
-    """
+
+def _titles(items: list[DiscussionItem], agenda: list[str]) -> list[str]:
+    """Keep the user's wording only after checking each item against the agenda sent to the model."""
     titles = [item.title for item in items]
     if not agenda:
-        return titles, 0
-    with_other = len(items) == len(agenda) + 1 and titles[-1].strip().lower() in OTHER_BUSINESS
-    if len(items) == len(agenda) or with_other:
-        return agenda + titles[len(agenda) :], len(agenda)
-    logger.warning(
-        "General returned %d discussion items for a %d-line agenda; keeping the model's titles",
-        len(items),
-        len(agenda),
-    )
-    return titles, 0
+        return titles
+
+    extra = titles[len(agenda) :]
+    if extra and (len(extra) != 1 or _normalise(extra[0]) not in OTHER_BUSINESS):
+        msg = "Unexpected discussion items after the agenda"
+        raise StructuredOutputError(msg)
+
+    expected = [_normalise(title) for title in agenda]
+    received = [_normalise(title) for title in titles[: len(agenda)]]
+    if received != expected:
+        msg = "Discussion items do not match the agenda"
+        raise StructuredOutputError(msg)
+    return agenda + extra
+
+
+def _attendees(people: list[Attendee]) -> list[str]:
+    attendees = []
+    for person in people:
+        if name := _person(person.name):
+            role = heading_text(person.role or "")
+            attendees.append(f"- {name} ({role})" if role else f"- {name}")
+
+    return attendees
+
+
+def _decisions(items: list[Decision], points: PointRenderer) -> list[str]:
+    decisions = []
+    for item in items:
+        if text := points.render(item.decision.text, item.decision.citations):
+            if made_by := _person(item.made_by):
+                text += f" Agreed by {_sentence(made_by)}"
+            if dissent := heading_text(item.dissent or ""):
+                text += f" Disagreement: {_sentence(dissent)}"
+            decisions.append(f"- {text}")
+
+    return decisions
+
+
+def _actions(items: list[Action], points: PointRenderer) -> list[str]:
+    actions = []
+    for action in items:
+        if text := points.render(action.task.text, action.task.citations):
+            if owner := _person(action.owner):
+                text = f"{owner}: {text}"
+            if due := heading_text(action.due or ""):
+                text += f" Due {_sentence(due)}"
+            actions.append(f"- {text}")
+
+    return actions
 
 
 def render_general(minutes: GeneralMinutes, transcript_length: int, agenda: list[str]) -> str:
-    """General's Markdown, with today's headings, citation markers and a friendly line for each empty section.
+    """Render General's seven sections. Reject mismatched agendas and empty summaries or discussions."""
+    points = PointRenderer(transcript_length)
 
-    Points with no text are skipped. An agenda item with nothing under it says it wasn't discussed; any other
-    empty item is dropped. Headings are HTML-escaped, since agenda lines are the user's own text.
-
-    Raises:
-        StructuredOutputError: If the summary or the discussion is empty. Transcripts too short to summarise
-            are stopped before generation, so an empty one means the reply can't be used; ``General.generate``
-            retries it once.
-    """
-
-    def bullets(points: list[Point]) -> list[str]:
-        cited = (with_citations(point.text, point.citations, transcript_length) for point in points)
-        return [f"- {text}" for text in cited if text]
+    def bullets(items: list[Point]) -> list[str]:
+        return [f"- {text}" for item in items if (text := points.render(item.text, item.citations))]
 
     summary = bullets(minutes.summary)
-    titles, agenda_items = _titles(minutes.items, agenda)
+    titles = _titles(minutes.items, agenda)
     discussion = []
+    has_points = False
     for index, (title, item) in enumerate(zip(titles, minutes.items, strict=True)):
         lines = bullets(item.points)
-        if not lines and index < agenda_items:
+        if lines:
+            has_points = True
+        elif index < len(agenda):
             lines = [f"- {NOT_DISCUSSED}"]
         if lines:
-            discussion += [f"### {html.escape(title.strip(), quote=False)}", *lines]
-    if not summary or not discussion:
+            discussion += [f"### {heading_text(title)}", *lines]
+    if not summary or not has_points:
         msg = "General returned no executive summary or no discussion"
         raise StructuredOutputError(msg)
 
-    attendees = [
-        f"- {name} ({person.role})" if person.role else f"- {name}"
-        for person in minutes.attendees
-        if (name := _person(person.name))
-    ]
-    decisions = []
-    for d in minutes.decisions:
-        if text := with_citations(d.decision.text, d.decision.citations, transcript_length):
-            made_by = _person(d.made_by)
-            decisions.append(
-                f"- {text}"
-                + (f" Agreed by {_sentence(made_by)}" if made_by else "")
-                + (f" Disagreement: {_sentence(d.dissent)}" if d.dissent and d.dissent.strip() else "")
-            )
-    actions = []
-    for a in minutes.actions:
-        if text := with_citations(a.task.text, a.task.citations, transcript_length):
-            owner = _person(a.owner)
-            due = (a.due or "").strip()
-            actions.append((f"- {owner}: " if owner else "- ") + text + (f" Due {_sentence(due)}" if due else ""))
-
-    return "\n\n".join(
+    markdown = "\n\n".join(
         [
             _section("## 1. Meeting Overview", bullets([minutes.purpose] if minutes.purpose else []), NO_PURPOSE),
-            _section("## 2. Attendees", attendees, NO_ATTENDEES),
+            _section("## 2. Attendees", _attendees(minutes.attendees), NO_ATTENDEES),
             _section("## 3. Executive Summary", summary),
             _section("## 4. Discussion Points", discussion),
-            _section("## 5. Key Decisions", decisions, NO_DECISIONS),
-            _section("## 6. Action Items", actions, NO_ACTIONS),
+            _section("## 5. Key Decisions", _decisions(minutes.decisions, points), NO_DECISIONS),
+            _section("## 6. Action Items", _actions(minutes.actions, points), NO_ACTIONS),
             _section("## 7. Next Steps", bullets(minutes.next_steps), NO_NEXT_STEPS),
         ]
     )
+    if points.uncited:
+        logger.info("%d of %d points in General had no valid citation", points.uncited, points.total)
+    return markdown

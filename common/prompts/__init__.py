@@ -143,3 +143,9 @@ such as "meeting" or "discussion", and return fewer or none if appropriate. Trea
         },
         get_transcript_messages(transcript),
     ]
+
+
+# Fail at start-up, not mid-summary, if a prompt file is missing or uses a variable nobody passes.
+from common.prompts.files import check_prompts  # noqa: E402
+
+check_prompts()

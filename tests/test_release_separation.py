@@ -151,7 +151,7 @@ def test_python_images_keep_non_root_runtime_without_recursively_chowning_depend
     dockerfile = (ROOT / service / "Dockerfile").read_text()
     assert "USER appuser" in dockerfile
     assert "useradd --create-home appuser" in dockerfile
-    assert "mkdir -p /app/config && chown appuser:appuser /app /app/config" in dockerfile
+    assert "useradd --create-home appuser && chown appuser:appuser /app" in dockerfile
     assert "chown -R" not in dockerfile
     assert dockerfile.index("useradd") < dockerfile.index("uv sync")
     for source in (service, "common"):
@@ -364,7 +364,7 @@ def test_commit_checks_build_locally_without_publishing():
     assert "--no-deps -T --entrypoint python" in permissions
     assert "assert os.getuid() != 0" in permissions
     assert 'Path("/app/.venv").stat().st_uid == 0' in permissions
-    assert '("/app/config", "/app/common", f"/app/{sys.argv[1]}")' in permissions
+    assert '("/app/common", f"/app/{sys.argv[1]}")' in permissions
     assert "TemporaryDirectory(dir=parent)" in permissions
     assert '\' "$service"' in permissions
     text = (ROOT / ".github/workflows/checks.yml").read_text()

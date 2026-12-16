@@ -193,8 +193,7 @@ async def _run_workers(settings: Settings, client: Client, ready: asyncio.Event)
         llm_cap,
     )
     logger.info(
-        "LLM provider: %s, primary model: %s, lightweight model: %s",
-        settings.LLM_PROVIDER,
+        "Bedrock primary model: %s, lightweight model: %s",
         model_for(ModelTier.PRIMARY),
         model_for(ModelTier.LIGHTWEIGHT),
     )

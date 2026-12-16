@@ -1,6 +1,5 @@
 import logging
 from functools import lru_cache
-from typing import Literal
 
 import dotenv
 from i_dot_ai_utilities.logging.structured_logger import StructuredLogger
@@ -74,12 +73,7 @@ class Settings(BaseSettings):
         default_factory=lambda: ["cohere"],
     )
 
-    # LLM: which provider serves the calls, and how many run at once
-    LLM_PROVIDER: Literal["bedrock", "gemini"] = Field(
-        description="Which provider serves LLM calls. Gemini is the fallback if Bedrock has problems; deployed "
-        "environments set this in terraform/ecs.tf, so switching takes a reviewed release.",
-        default="bedrock",
-    )
+    # LLM calls go to Amazon Bedrock. How many run at once:
     LLM_MAX_CONCURRENCY: int = Field(
         description="Max concurrent LLM steps (speakers, title, summary, minute generation, edits) per Temporal "
         "LLM worker. The cluster-wide cap is this times the number of worker processes polling the 'llm' task queue.",
@@ -99,16 +93,6 @@ class Settings(BaseSettings):
         description="Socket read timeout for a Bedrock call. Long minutes can take minutes to generate.",
         default=300,
     )
-
-    # Gemini on Vertex AI
-    GEMINI_PRIMARY_MODEL: str = Field(
-        description="Gemini model for high-complexity LLM tasks", default="gemini-3.5-flash"
-    )
-    GEMINI_LIGHTWEIGHT_MODEL: str = Field(
-        description="Gemini model for low-complexity LLM tasks", default="gemini-3.5-flash"
-    )
-    # GOOGLE_APPLICATION_CREDENTIALS and GOOGLE_CLOUD_PROJECT are read directly by the Google SDK.
-    GOOGLE_CLOUD_LOCATION: str | None = Field(description="Google Cloud region/location", default=None)
 
     STORAGE_SERVICE_NAME: str = Field(
         description="Storage service type to use for file uploads. Currently supported are: s3, local",

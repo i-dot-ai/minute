@@ -17,8 +17,8 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
 
-# Keep dependencies root-owned; runtime configuration and watched source remain writable.
-RUN useradd --create-home appuser && mkdir -p /app/config && chown appuser:appuser /app /app/config
+# Keep dependencies root-owned; watched source remains writable.
+RUN useradd --create-home appuser && chown appuser:appuser /app
 
 # Copy only dependency manifests to cache them in a docker layer
 COPY pyproject.toml uv.lock README.md ./

@@ -31,18 +31,6 @@ locals {
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
     {
-      name  = "GOOGLE_APPLICATION_CREDENTIALS_BASE64"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "GOOGLE_CLOUD_PROJECT"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "GOOGLE_CLOUD_LOCATION"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
       name  = "POSTHOG_API_KEY"
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
@@ -73,9 +61,6 @@ locals {
     "POSTGRES_PASSWORD",
     "SENTRY_DSN",
     "POSTHOG_API_KEY",
-    "GOOGLE_APPLICATION_CREDENTIALS_BASE64",
-    "GOOGLE_CLOUD_PROJECT",
-    "GOOGLE_CLOUD_LOCATION",
   ])
 }
 

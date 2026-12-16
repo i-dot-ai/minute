@@ -3,7 +3,6 @@
 import httpx
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeoutError
-from google.genai.errors import ClientError as GoogleClientError
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from common.services.errors import is_transient
@@ -16,7 +15,6 @@ def test_provider_status_codes(status):
     errors = [
         httpx.HTTPStatusError("provider failed", request=request, response=response),
         ClientError({"ResponseMetadata": {"HTTPStatusCode": status}, "Error": {"Code": "Unknown"}}, "Converse"),
-        GoogleClientError(status, {"error": {"message": "provider failed"}}),
     ]
     for error in errors:
         assert is_transient(error) is (status in {408, 409, 429} or status >= 500), type(error).__name__

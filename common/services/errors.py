@@ -28,13 +28,9 @@ TRANSIENT_AWS_ERROR_CODES = frozenset(
 
 
 def _http_status(error: BaseException) -> int | None:
-    """The HTTP status carried by an httpx error, or by an SDK error exposing status_code or code (Google genai)."""
+    """The HTTP status carried by an httpx error."""
     if isinstance(error, httpx.HTTPStatusError):
         return error.response.status_code
-    for attribute in ("status_code", "code"):
-        status = getattr(error, attribute, None)
-        if isinstance(status, int):
-            return status
     return None
 
 

@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      id-token: write  # OIDC, to assume the role that calls Bedrock
 
     steps:
       - name: Checkout
@@ -35,16 +36,15 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Create .env
-        run: |
-          cp .env.example .env
-          cat >> .env <<'EOF'
+        run: cp .env.example .env
 
-          # CI has no AWS credentials for Bedrock, so the end-to-end run uses the Gemini fallback.
-          LLM_PROVIDER=gemini
-          GOOGLE_CLOUD_PROJECT=${{ secrets.GOOGLE_CLOUD_PROJECT }}
-          GOOGLE_CLOUD_LOCATION=${{ secrets.GOOGLE_CLOUD_LOCATION }}
-          GOOGLE_APPLICATION_CREDENTIALS_BASE64=${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_BASE64 }}
-          EOF
+      # Summaries come from Claude on Bedrock. The role needs only bedrock:InvokeModel on the
+      # EU inference profile; docker compose passes the exported credentials to the worker.
+      - name: Configure AWS credentials for Bedrock
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.E2E_BEDROCK_ROLE_ARN }}
+          aws-region: eu-west-2
 
       - name: Start the stack
         env:

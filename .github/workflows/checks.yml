@@ -126,7 +126,7 @@ jobs:
           assert Path("/app/.venv/bin/python").is_file()
           assert Path("/app/.venv").stat().st_uid == 0
           assert Path("/app/common/settings.py").read_text()
-          for parent in ("/app/config", "/app/common", f"/app/{sys.argv[1]}"):
+          for parent in ("/app/common", f"/app/{sys.argv[1]}"):
               with TemporaryDirectory(dir=parent) as directory:
                   Path(directory, "permission-check").write_text("{}")
           ' "$service"

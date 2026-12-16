@@ -100,11 +100,14 @@ ECR_REPO_NAME=$(APP_NAME)-$(service)
 ifeq ($(service),temporal-admin)
 ECR_REPO_NAME=$(APP_NAME)-temporal
 endif
+ifeq ($(service),cohere)
+ECR_REPO_NAME=$(APP_NAME)-worker
+endif
 ECR_URL=$(AWS_ACCOUNT_ID).dkr.ecr.$(AWS_REGION).amazonaws.com
 ECR_REPO_URL=$(ECR_URL)/$(ECR_REPO_NAME)
 
 IMAGE_TAG ?= $$(git rev-parse HEAD)
-DOCKER_IMAGE_TAG=$(IMAGE_TAG)$(if $(filter temporal-admin,$(service)),-admin)
+DOCKER_IMAGE_TAG=$(IMAGE_TAG)$(if $(filter temporal-admin,$(service)),-admin)$(if $(filter cohere,$(service)),-cohere)
 IMAGE=$(ECR_REPO_URL):$(DOCKER_IMAGE_TAG)
 
 DOCKER_BUILDER_CONTAINER=$(APP_NAME)
@@ -148,6 +151,8 @@ docker_update_tag: ## Tag the docker image(s) with the specified tag
 		done; \
 		if [ "$(INFRASTRUCTURE_FOLDER)" = terraform-temporal ]; then \
 			$(MAKE) docker_update_tag repo=minute-temporal tag=$(tag)-admin IMAGE_TAG=$(IMAGE_TAG)-admin || exit 1; \
+		else \
+			$(MAKE) docker_update_tag repo=minute-worker tag=$(tag)-cohere IMAGE_TAG=$(IMAGE_TAG)-cohere || exit 1; \
 		fi; \
 	else \
 		if $(MAKE) docker_tag_is_present_on_image repo=$(repo) tag=$(tag) IMAGE_TAG=$(IMAGE_TAG) 2>/dev/null; then exit 0; fi; \
@@ -216,6 +221,8 @@ ifeq ($(INFRASTRUCTURE_FOLDER),terraform-temporal)
 	$(MAKE) check_docker_tag_exists repo=minute-temporal IMAGE_TAG=$(IMAGE_TAG)-admin
 	terraform -chdir=$(INFRASTRUCTURE_FOLDER) apply ${tf_build_args} -target=aws_ecs_task_definition.temporal_admin -auto-approve
 	python3 temporal-admin/run_task.py schema
+else
+	$(MAKE) check_docker_tag_exists repo=minute-worker IMAGE_TAG=$(IMAGE_TAG)-cohere
 endif
 	terraform -chdir=$(INFRASTRUCTURE_FOLDER) apply ${tf_build_args} ${args} -auto-approve
 ifeq ($(INFRASTRUCTURE_FOLDER),terraform-temporal)

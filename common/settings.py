@@ -60,14 +60,7 @@ class Settings(BaseSettings):
         self.LOGGING_FORMAT = LogOutputFormat.TEXT if is_local else LogOutputFormat.JSON
         return self
 
-    # Optional so services that don't do STT can boot without azure secrets.
-    AZURE_SPEECH_KEY: str | None = Field(description="Azure STT speech key for API", default=None)
-    AZURE_SPEECH_REGION: str | None = Field(description="Region for Azure STT", default=None)
-    # optional extra Azure STT regions, tried in order when a region returns 429 or 5xx
-    AZURE_SPEECH_FALLBACK_1_KEY: str | None = Field(description="Azure STT speech key for fallback 1", default=None)
-    AZURE_SPEECH_FALLBACK_1_REGION: str | None = Field(description="Region for Azure STT fallback 1", default=None)
-    AZURE_SPEECH_FALLBACK_2_KEY: str | None = Field(description="Azure STT speech key for fallback 2", default=None)
-    AZURE_SPEECH_FALLBACK_2_REGION: str | None = Field(description="Region for Azure STT fallback 2", default=None)
+    COHERE_PYTHON: str = Field(default="", description="Model interpreter on the dedicated Cohere worker")
     SIBRWDX_URL: str | None = Field(description="Sibrwdx synchronous Welsh transcription endpoint", default=None)
 
     # if using MiniStack for development (recommended)
@@ -78,7 +71,7 @@ class Settings(BaseSettings):
 
     TRANSCRIPTION_SERVICES: list[str] = Field(
         description="List of service names to use for transcription. See common/services/transcription_services",
-        default_factory=list,
+        default_factory=lambda: ["cohere"],
     )
 
     # LLM: which provider serves the calls, and how many run at once

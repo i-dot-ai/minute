@@ -1,0 +1,5 @@
+transformers[audio,torch] @ git+https://github.com/huggingface/transformers@a6a6a0d6dffeb6d589aeaffcb0ac5bf2d3a4108c
+pyannote-audio==4.2.0
+torch==2.15.0
+torchaudio==2.11.1
+torchcodec==1.0.0

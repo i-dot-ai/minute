@@ -2,7 +2,7 @@
 
 Also covers the minute workflows: generating a user-created minute, and applying an AI edit.
 Hits the running docker compose stack over HTTP (not in-process), so the real
-backend, temporal server and worker are exercised. Calls Azure STT and the LLM.
+backend, temporal server and worker are exercised. Calls Cohere and the LLM.
 
     docker compose up -d --build --wait
     # Compose registers the four ID search attributes during namespace bootstrap.
@@ -23,6 +23,7 @@ from common.settings import get_settings
 from common.workflows import search_attributes as sa
 from common.workflows.minute_version import workflow_id as minute_version_workflow_id
 from common.workflows.transcription import (
+    COHERE_TASK_QUEUE,
     COMPLETE_TRANSCRIPTION,
     GENERATE_TITLE,
     IDENTIFY_SPEAKERS,
@@ -104,7 +105,7 @@ async def test_upload_creates_transcription_via_temporal():
     ]
     assert ran == [
         (PREPARE_AUDIO, STT_TASK_QUEUE),
-        (TRANSCRIBE, STT_TASK_QUEUE),
+        (TRANSCRIBE, COHERE_TASK_QUEUE),
         (IDENTIFY_SPEAKERS, LLM_TASK_QUEUE),
         (GENERATE_TITLE, LLM_TASK_QUEUE),
         (COMPLETE_TRANSCRIPTION, TASK_QUEUE),

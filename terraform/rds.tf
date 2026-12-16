@@ -7,7 +7,8 @@ module "rds" {
   public_subnet_ids_list = data.terraform_remote_state.vpc.outputs.public_subnets
   service_sg_ids = [
     module.backend.ecs_sg_id,
-    module.frontend.ecs_sg_id
+    module.frontend.ecs_sg_id,
+    module.worker.ecs_sg_id
   ]
   vpc_id                                = data.terraform_remote_state.vpc.outputs.vpc_id
   engine                                = "aurora-postgresql"

@@ -88,6 +88,40 @@ services:
         - path: ./uv.lock
           action: rebuild
 
+  cohere:
+    build:
+      context: .
+      dockerfile: ./cohere/Dockerfile
+      args:
+        TORCH_BACKEND: cpu
+    environment:
+      - COHERE_DEVICE=cpu
+      - APP_URL=http://localhost:3000
+      - REPO=minute
+      - AUTH_API_URL=unused
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_PORT=5432
+      - HF_TOKEN
+      - POSTGRES_HOST=db
+      - STORAGE_SERVICE_NAME=local
+      - LOCAL_STORAGE_PATH=/static
+      - TEMPORAL_ADDRESS=temporal:7233
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8087/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 90
+    volumes:
+      - ./.data:/static
+      - cohere-cache:/home/appuser/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
+
   temporal-admin:
     build:
       context: .
@@ -231,5 +265,6 @@ services:
       start_period: 30s
 
 volumes:
+  cohere-cache:
   local_postgres_data: {}
   next_data: {}

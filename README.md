@@ -9,7 +9,7 @@ Minute is an application that is designed to simplify the transcription and minu
 
 ## Key Features
 
-**AI-Powered Transcription**: Minute integrates with multiple transcription services including Azure Speech-to-Text and AWS Transcribe, automatically selecting the most appropriate service based on audio duration and quality. The system handles various audio formats and automatically converts them to optimize transcription accuracy.
+**Transcription**: After recording stops, Minute runs [Cohere Transcribe 2.0](cohere/README.md) for English and uses Sibrwdx for Welsh when configured.
 
 **Professional Meeting Templates**: The application includes specialized templates tailored for different types of government meetings, including Cabinet meetings, planning committees, care assessments, and general-purpose meetings. Each template follows specific formatting standards and style guides required for official documentation.
 
@@ -28,18 +28,20 @@ Minute streamlines the traditionally time-intensive process of creating meeting 
 #### Run the app locally
 
 1. copy `.env.example` to a file called `.env`, and fill in the required values
-2. Run `aws-vault exec ai-engineer-role --duration=4h -- docker compose up --build`
+2. Export a read-only `HF_TOKEN` with [speaker model access](cohere/README.md) for the Cohere worker.
+3. Run `aws-vault exec ai-engineer-role --duration=4h -- docker compose up --build`
 
 The worker calls Amazon Bedrock, so it needs AWS credentials. docker compose passes through the ones
 from your aws-vault session. When the session expires, restart the containers with a fresh one.
 
-This will build and run 5 containers:
+The stack includes these services:
 
 1. Frontend app hosted at http://localhost:3000
 2. Backend api available at http://localhost:8080
-3. Worker service, which process transcriptions and does not have a public facing url
+3. Temporal workers for audio preparation, English transcription and minute generation
 4. Postgres database hosted at http:localhost:5432
-5. MiniStack to simulate AWS SQS
+5. MiniStack to simulate AWS services
+6. Temporal for workflow scheduling and retries
 
 #### Set up your development environment:
 
@@ -135,9 +137,9 @@ Operational runbooks are maintained in [minute-infra](https://github.com/i-dot-a
 
 #### Architecture diagram
 
-Minute runs on AWS. Internal Access is managed separately and signs users in before they use Minute. Audio uploads use a time-limited link authorised by the backend. Temporal coordinates processing, S3 stores audio, and Aurora PostgreSQL stores meetings and minutes. Azure Speech transcribes the audio, and Claude on Amazon Bedrock generates the summaries, with Gemini on Google Cloud available as a fallback.
+Minute runs on AWS. Internal Access is managed separately and signs users in before they use Minute. Audio uploads use a time-limited link authorised by the backend. Temporal coordinates processing, S3 stores audio, and Aurora PostgreSQL stores meetings and minutes. A dedicated ECS worker runs Cohere Transcribe 2.0 for English audio, and Claude on Amazon Bedrock generates the summaries, with Gemini on Google Cloud available as a fallback.
 
-<img src="minute_architecture_diagram.png" width="100%" alt="Minute architecture: Internal Access signs users in before app access and authorised audio uploads; Temporal coordinates processing, Azure transcribes audio, and Claude on Amazon Bedrock generates summaries"/>
+<img src="minute_architecture_diagram.png" width="100%" alt="Minute architecture: Internal Access signs users in before app access and authorised audio uploads; Temporal coordinates processing, Cohere runs on AWS, and Claude on Amazon Bedrock generates summaries"/>
 
 Regenerate the diagram with `uv run python terraform/diagram_script.py` (requires Graphviz).
 

@@ -20,7 +20,8 @@ from temporalio.exceptions import ActivityError
 # One task queue per limited resource. A queue's worker slot count is that resource's cap:
 # total concurrency = slots x worker processes polling the queue (worker/temporal_worker.py).
 TASK_QUEUE = "transcription"  # workflow tasks + DB status writes (fast, uncapped)
-STT_TASK_QUEUE = "stt"  # prepare_audio + transcribe: ffmpeg and Azure STT, capped by STT_MAX_CONCURRENCY
+STT_TASK_QUEUE = "stt"  # prepare_audio + transcribe: ffmpeg and Welsh transcription
+COHERE_TASK_QUEUE = "cohere"  # one English transcription at a time per GPU
 LLM_TASK_QUEUE = "llm"  # speakers, title, summary, user minutes, AI edits: LLM quota, capped by LLM_MAX_CONCURRENCY
 
 PREPARE_AUDIO = "prepare_audio"
@@ -34,17 +35,14 @@ FAIL_SUMMARISE = "fail_summarise"
 AUDIO_SECONDS_MEMO = "AudioDurationSeconds"
 TRANSCRIBE_SECONDS_MEMO = "TranscribeSeconds"
 
-# STT timeout = floor + factor x audio duration. Measured: Azure took 119s for a 2h file (~2% of
-# the duration), so 10% is ~5x headroom; the floor covers download, upload and short files.
-# 2h audio -> 17 min, 5h (Azure's limit) -> 35 min.
+# Initial budget for model loading plus inference. Benchmark on the target GPU before production.
 STT_TIMEOUT_FLOOR = timedelta(minutes=5)
 STT_TIMEOUT_PER_AUDIO_SECOND = 0.1
 # Part of the STT activity timeout kept back from the provider's budget for the mp3 download, so a
 # hung provider fails as a retryable error rather than by exhausting the activity timeout.
 STT_DOWNLOAD_MARGIN = timedelta(minutes=1)
 
-# Each Temporal attempt makes one request, rotating through configured Azure regions.
-# Four attempts visit all three regions and then retry the primary, with backoff between them.
+# Retry transient failures with backoff.
 _STT_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=30),
     backoff_coefficient=2.0,
@@ -182,7 +180,7 @@ class TranscriptionWorkflow:
                 language=language,
             ),
             result_type=str,
-            task_queue=STT_TASK_QUEUE,
+            task_queue=COHERE_TASK_QUEUE if language == "en" and workflow.patched("cohere-queue") else STT_TASK_QUEUE,
             start_to_close_timeout=timeout,
             # The activity heartbeats every 15s; the server throttles sends to ~0.8x this, leaving a
             # comfortable margin, so a killed worker is retried in ~90s rather than up to the (much

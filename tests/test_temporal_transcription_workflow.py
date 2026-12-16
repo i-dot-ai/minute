@@ -87,6 +87,7 @@ def _activities(  # noqa: C901 # Each mock is one workflow step.
     # Same grouping as common/workflows/activities/__init__.py: {task queue: activities}
     return {
         wf.STT_TASK_QUEUE: [prepare_audio, transcribe],
+        wf.COHERE_TASK_QUEUE: [transcribe],
         wf.LLM_TASK_QUEUE: [identify_speakers, generate_title, summarise],
         wf.TASK_QUEUE: [complete_transcription, fail_transcription, fail_summarise],
     }
@@ -110,7 +111,7 @@ async def _run(language=None, **kwargs) -> tuple[list, dict, dict]:
     calls: list = []
     async with await WorkflowEnvironment.start_time_skipping() as env:
         workers = _workers(env.client, _activities(calls, **kwargs))
-        async with workers[0], workers[1], workers[2]:
+        async with workers[0], workers[1], workers[2], workers[3]:
             outcome = await env.client.execute_workflow(
                 wf.TranscriptionWorkflow.run,
                 args=[MINUTE_ID] if language is None else [MINUTE_ID, language],
@@ -141,7 +142,7 @@ async def test_happy_path_runs_every_step_with_expected_routing_and_timeouts():
     _assert_all_steps_ran(calls)
     assert queue_of == {
         wf.PREPARE_AUDIO: wf.STT_TASK_QUEUE,
-        wf.TRANSCRIBE: wf.STT_TASK_QUEUE,
+        wf.TRANSCRIBE: wf.COHERE_TASK_QUEUE,
         wf.IDENTIFY_SPEAKERS: wf.LLM_TASK_QUEUE,
         wf.GENERATE_TITLE: wf.LLM_TASK_QUEUE,
         wf.SUMMARISE: wf.LLM_TASK_QUEUE,
@@ -154,7 +155,7 @@ async def test_happy_path_runs_every_step_with_expected_routing_and_timeouts():
     params = seen["transcribe_input"]
     assert params.minute_id == MINUTE_ID
     assert params.language == "en"
-    # Azure's budget leaves room inside the activity timeout for the mp3 download
+    # Cohere's budget leaves room inside the activity timeout for the mp3 download
     assert params.stt_timeout_seconds == (expected - wf.STT_DOWNLOAD_MARGIN).total_seconds()
 
 
@@ -170,7 +171,7 @@ async def test_no_speech_finishes_without_enrichment_or_failure() -> None:
 async def test_audio_duration_is_recorded_in_memo():
     async with await WorkflowEnvironment.start_time_skipping() as env:
         workers = _workers(env.client, _activities([]))
-        async with workers[0], workers[1], workers[2]:
+        async with workers[0], workers[1], workers[2], workers[3]:
             handle = await env.client.start_workflow(
                 wf.TranscriptionWorkflow.run, MINUTE_ID, id=str(uuid.uuid4()), task_queue=wf.TASK_QUEUE
             )
@@ -201,9 +202,10 @@ async def test_older_transcription_activity_input_defaults_to_english():
 @pytest.mark.asyncio
 async def test_welsh_language_only_changes_transcription_and_its_budget():
     seen = {}
-    calls, outcome, _ = await _run(language="cy", seen=seen, audio=wf.PreparedAudio(duration_seconds=60))
+    calls, outcome, routing = await _run(language="cy", seen=seen, audio=wf.PreparedAudio(duration_seconds=60))
     _assert_all_steps_ran(calls)
     assert outcome[wf.SUMMARISE] == "ok"
+    assert routing[wf.TRANSCRIBE] == wf.STT_TASK_QUEUE
     assert seen["transcribe_input"].language == "cy"
     assert seen["transcribe_input"].stt_timeout_seconds == 960
     assert seen["transcribe_timeout"] == timedelta(seconds=960) + wf.STT_DOWNLOAD_MARGIN
@@ -260,7 +262,7 @@ async def test_audio_or_stt_failure_marks_failed_and_fails_the_run():
         seen: dict = {}
         async with await WorkflowEnvironment.start_time_skipping() as env:
             workers = _workers(env.client, _activities(calls, fail=frozenset({broken}), seen=seen))
-            async with workers[0], workers[1], workers[2]:
+            async with workers[0], workers[1], workers[2], workers[3]:
                 with pytest.raises(WorkflowFailureError):
                     await env.client.execute_workflow(
                         wf.TranscriptionWorkflow.run, MINUTE_ID, id=str(uuid.uuid4()), task_queue=wf.TASK_QUEUE
@@ -278,7 +280,7 @@ async def test_completion_failure_marks_failed_and_fails_the_run():
     seen: dict = {}
     async with await WorkflowEnvironment.start_time_skipping() as env:
         workers = _workers(env.client, _activities(calls, fail=frozenset({wf.COMPLETE_TRANSCRIPTION}), seen=seen))
-        async with workers[0], workers[1], workers[2]:
+        async with workers[0], workers[1], workers[2], workers[3]:
             with pytest.raises(WorkflowFailureError):
                 await env.client.execute_workflow(
                     wf.TranscriptionWorkflow.run, MINUTE_ID, id=str(uuid.uuid4()), task_queue=wf.TASK_QUEUE
@@ -302,16 +304,16 @@ async def test_stt_worker_caps_concurrent_transcribe_calls():
         nonlocal in_flight, peak, done
         in_flight += 1
         peak = max(peak, in_flight)
-        await asyncio.sleep(0.2)  # stands in for the Azure call
+        await asyncio.sleep(0.2)  # stands in for the Cohere call
         in_flight -= 1
         done += 1
         return TRANSCRIPTION_ID
 
     by_queue = _activities([])
-    by_queue[wf.STT_TASK_QUEUE] = [by_queue[wf.STT_TASK_QUEUE][0], transcribe]
+    by_queue[wf.COHERE_TASK_QUEUE] = [transcribe]
     async with await WorkflowEnvironment.start_local() as env:
-        workers = _workers(env.client, by_queue, **{wf.STT_TASK_QUEUE: cap})
-        async with workers[0], workers[1], workers[2]:
+        workers = _workers(env.client, by_queue, **{wf.COHERE_TASK_QUEUE: cap})
+        async with workers[0], workers[1], workers[2], workers[3]:
             handles = [
                 await env.client.start_workflow(
                     wf.TranscriptionWorkflow.run, str(uuid.uuid4()), id=f"cap-{i}", task_queue=wf.TASK_QUEUE

@@ -152,7 +152,7 @@ async def test_transcribe_error_mapping(monkeypatch):
     # Provider unavailability is transient; a handled failure is permanent.
     for raises, non_retryable in (
         (_shared.TranscriptionTransientError("provider 429"), False),
-        (TranscriptionFailedError("azure said no"), True),
+        (TranscriptionFailedError("provider failed"), True),
     ):
         monkeypatch.setattr(transcribe, "_transcribe", AsyncMock(side_effect=raises))
         with pytest.raises(ApplicationError) as e:

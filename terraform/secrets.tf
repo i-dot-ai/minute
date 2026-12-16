@@ -7,14 +7,6 @@ locals {
       value = module.app_bucket.id
     },
     {
-      name  = "AZURE_SPEECH_KEY"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "AZURE_SPEECH_REGION"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
       name  = "SIBRWDX_URL"
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
@@ -60,28 +52,6 @@ locals {
     }
   ]
 
-  # Secrets that should only be created in prod (not present in dev/preprod).
-  prod_only_env_secrets = terraform.workspace == "prod" ? [
-    {
-      name  = "AZURE_SPEECH_FALLBACK_1_KEY"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "AZURE_SPEECH_FALLBACK_1_REGION"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "AZURE_SPEECH_FALLBACK_2_KEY"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "AZURE_SPEECH_FALLBACK_2_REGION"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-  ] : []
-
-  all_env_secrets = concat(local.env_secrets, local.prod_only_env_secrets)
-
   # Per-service secret allow-lists: which of the secrets above each service is injected with, and
   # (via terraform/iam.tf) granted SSM read on.
   backend_secret_names = toset([
@@ -103,12 +73,6 @@ locals {
     "POSTGRES_PASSWORD",
     "SENTRY_DSN",
     "POSTHOG_API_KEY",
-    "AZURE_SPEECH_KEY",
-    "AZURE_SPEECH_REGION",
-    "AZURE_SPEECH_FALLBACK_1_KEY",
-    "AZURE_SPEECH_FALLBACK_1_REGION",
-    "AZURE_SPEECH_FALLBACK_2_KEY",
-    "AZURE_SPEECH_FALLBACK_2_REGION",
     "GOOGLE_APPLICATION_CREDENTIALS_BASE64",
     "GOOGLE_CLOUD_PROJECT",
     "GOOGLE_CLOUD_LOCATION",
@@ -116,7 +80,7 @@ locals {
 }
 
 resource "aws_ssm_parameter" "env_secrets" {
-  for_each = { for ev in local.all_env_secrets : ev.name => ev }
+  for_each = { for ev in local.env_secrets : ev.name => ev }
 
   type   = "SecureString"
   key_id = data.terraform_remote_state.platform.outputs.kms_key_arn

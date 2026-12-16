@@ -16,7 +16,7 @@ locals {
     "APP_URL" : aws_route53_record.type_a_record.fqdn,
     "AWS_ACCOUNT_ID" : data.aws_caller_identity.current.account_id,
     "POSTGRES_HOST" : module.rds.db_instance_address,
-    "TRANSCRIPTION_SERVICES" : "[\"azure_stt_synchronous\"]"
+    "TRANSCRIPTION_SERVICES" : "[\"cohere\"]"
     "LLM_MAX_CONCURRENCY" : local.LLM_MAX_CONCURRENCY
     "STT_MAX_CONCURRENCY" : local.STT_MAX_CONCURRENCY
     "TEMPORAL_ADDRESS" : "temporal.${local.name}-internal:7233"

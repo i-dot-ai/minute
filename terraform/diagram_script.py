@@ -9,7 +9,6 @@ from diagrams.aws.general import Users
 from diagrams.aws.ml import MachineLearning
 from diagrams.aws.network import ALB
 from diagrams.aws.storage import S3
-from diagrams.azure.ml import CognitiveServices
 
 output = Path(__file__).resolve().parents[1] / "minute_architecture_diagram"
 temporal_logo = Path(__file__).resolve().parent / "diagram-assets" / "temporal-logo.png"
@@ -71,8 +70,7 @@ with Diagram(
             meetings = Aurora("Meetings & minutes\nAurora PostgreSQL")
             workflow_history = Aurora("Workflow history\nTemporal database")
 
-    with Cluster("Azure Cloud"):
-        speech = CognitiveServices("Azure Speech\nAudio to text")
+            speech = ECS("Cohere Transcribe 2.0\nGPU worker")
     # No Bedrock icon in diagrams 0.24; the eu. inference profile may run in any EU region, not just London.
     with Cluster("Amazon Bedrock · EU regions"):
         bedrock = MachineLearning("Claude\nAI summaries")
@@ -113,5 +111,7 @@ with Diagram(
     audio >> Edge(color="#719a24", arrowhead="none", tailport="s") >> audio_route
     audio_route >> Edge(color="#719a24") >> worker
     worker >> Edge(constraint="false") >> meetings
-    worker >> speech
+    temporal >> speech
+    audio >> speech
+    speech >> meetings
     worker >> bedrock

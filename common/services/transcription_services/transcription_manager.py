@@ -14,7 +14,7 @@ from common.services.exceptions import NoSpeechDetectedError, TranscriptionFaile
 from common.services.storage_services import get_storage_service
 from common.services.transcription_services.adapter import AdapterType, TranscriptionAdapter
 from common.services.transcription_services.aws import AWSTranscribeAdapter
-from common.services.transcription_services.azure import AzureSpeechAdapter
+from common.services.transcription_services.cohere import CohereAdapter
 from common.services.transcription_services.sibrwdx import SibrwdxAdapter
 from common.settings import get_settings, get_structured_logger
 from common.types import TranscriptionJobMessageData
@@ -25,7 +25,7 @@ slogger = get_structured_logger()
 settings = get_settings()
 SUPPORTED_FORMATS = {".mp3"}
 # add any new adapters here
-_adapters = {adapter.name: adapter for adapter in [AzureSpeechAdapter, AWSTranscribeAdapter, SibrwdxAdapter]}
+_adapters = {adapter.name: adapter for adapter in [CohereAdapter, AWSTranscribeAdapter, SibrwdxAdapter]}
 storage_service = get_storage_service(get_settings().STORAGE_SERVICE_NAME)
 
 
@@ -127,10 +127,7 @@ class TranscriptionServiceManager:
             match adapter.adapter_type:
                 case AdapterType.SYNCHRONOUS:
                     provider_options = {}
-                    if adapter is AzureSpeechAdapter:
-                        email = transcription.user.email if transcription.user else ""
-                        provider_options["allow_fallbacks"] = not email.lower().endswith("@dwp.gov.uk")
-                    elif adapter is SibrwdxAdapter:
+                    if adapter is SibrwdxAdapter:
                         provider_options["transcription_id"] = str(transcription.id)
                     transcription_job = await adapter.start(
                         audio_file_path_or_recording=file_path,

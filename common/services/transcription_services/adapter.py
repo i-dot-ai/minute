@@ -67,7 +67,7 @@ class TranscriptionAdapter(ABC):
             timeout_seconds:
                 Total time budget for the provider call. None uses the adapter's default.
             attempt:
-                Temporal activity attempt number, used to select the Azure region.
+                Temporal activity attempt number.
 
         Returns:
             A TranscriptionJobMessageData object containing information about the
@@ -92,7 +92,7 @@ class TranscriptionAdapter(ABC):
             timeout_seconds:
                 Total time budget for the provider call. None uses the adapter's default.
             attempt:
-                Temporal activity attempt number, used to select the Azure region.
+                Temporal activity attempt number.
 
         Returns:
             A TranscriptionJobMessageData object containing information about the

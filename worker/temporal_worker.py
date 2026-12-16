@@ -1,7 +1,8 @@
 """Temporal worker: one Worker per task queue, each with its own cap.
 
-Queues: transcription (workflow tasks + DB writes + cleanup), stt (ffmpeg + the STT provider),
+Queues: transcription (workflow tasks + DB writes + cleanup), stt (ffmpeg and Welsh),
 llm (speakers, title, summary, minute generation and AI edits).
+The model container runs only the cohere queue for English transcription.
 """
 
 import asyncio
@@ -33,7 +34,13 @@ from common.workflows import activities
 from common.workflows.cleanup import CleanupWorkflow
 from common.workflows.metrics import MetricsWorkflow
 from common.workflows.minute_version import MinuteEditWorkflow, MinuteGenerationWorkflow
-from common.workflows.transcription import LLM_TASK_QUEUE, STT_TASK_QUEUE, TASK_QUEUE, TranscriptionWorkflow
+from common.workflows.transcription import (
+    COHERE_TASK_QUEUE,
+    LLM_TASK_QUEUE,
+    STT_TASK_QUEUE,
+    TASK_QUEUE,
+    TranscriptionWorkflow,
+)
 from worker.health import start_health_server
 
 logging.basicConfig(level=logging.INFO)
@@ -127,6 +134,17 @@ async def main() -> None:
     try:
         client = await Client.connect(settings.TEMPORAL_ADDRESS, namespace=settings.TEMPORAL_NAMESPACE, runtime=runtime)
         await _wait_for_namespace(client, settings.TEMPORAL_NAMESPACE)
+        if settings.COHERE_PYTHON:
+            # Poll only the English queue. One activity owns the entire GPU until it exits.
+            worker = Worker(
+                client,
+                task_queue=COHERE_TASK_QUEUE,
+                activities=[activities.transcribe.transcribe],
+                max_concurrent_activities=1,
+            )
+            await _serve([worker], ready)
+            return
+
         await _ensure_cleanup_schedule(client)
         await _ensure_metrics_schedule(client)
 
@@ -181,6 +199,10 @@ async def _run_workers(settings: Settings, client: Client, ready: asyncio.Event)
         model_for(ModelTier.LIGHTWEIGHT),
     )
 
+    await _serve(workers, ready)
+
+
+async def _serve(workers: list[Worker], ready: asyncio.Event) -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

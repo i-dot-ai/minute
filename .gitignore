@@ -4,6 +4,7 @@ venv
 .gcloudignore
 .git
 .venv
+.venv-cohere
 __pycache__/
 /setup.cfg
 .ipynb_checkpoints
@@ -106,7 +107,6 @@ backend/app/delivery-style.txt
 backend/app/llm/generate_test_meeting.py
 backend/app/generate_test_meeting.py
 curl.sh
-test_azure.py
 test.json
 config/google-credentials.json
 

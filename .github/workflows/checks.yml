@@ -12,6 +12,7 @@ on:
       - backend/**
       - common/**
       - worker/**
+      - cohere/**
       - temporal/**
       - temporal-admin/**
       - tests/**

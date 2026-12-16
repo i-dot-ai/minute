@@ -29,7 +29,7 @@ class AWSTranscribeAdapter(TranscriptionAdapter):
         attempt: int = 1,  # noqa: ARG003
     ) -> TranscriptionJobMessageData:
         """
-        Async version of transcribe audio using Azure Speech-to-Text API
+        Async version of transcribe audio using AWS Transcribe
         """
         transcribe = boto3.client("transcribe", region_name=settings.AWS_REGION)
         file_name = uuid.uuid4()

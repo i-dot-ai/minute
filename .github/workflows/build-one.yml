@@ -73,8 +73,8 @@ jobs:
       - name: Check for existing release image
         id: image
         env:
-          ECR_REPOSITORY: ${{ format('{0}-{1}', steps.export.outputs.app-name, inputs.service == 'temporal-admin' && 'temporal' || inputs.service) }}
-          IMAGE_TAG: ${{ format('{0}{1}', inputs.image_tag, inputs.service == 'temporal-admin' && '-admin' || '') }}
+          ECR_REPOSITORY: ${{ format('{0}-{1}', steps.export.outputs.app-name, inputs.service == 'temporal-admin' && 'temporal' || inputs.service == 'cohere' && 'worker' || inputs.service) }}
+          IMAGE_TAG: ${{ format('{0}{1}', inputs.image_tag, inputs.service == 'temporal-admin' && '-admin' || inputs.service == 'cohere' && '-cohere' || '') }}
         run: bash .github/scripts/image-exists.sh
 
   start-runner:

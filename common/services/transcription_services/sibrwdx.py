@@ -16,7 +16,7 @@ TIMEOUT_SECONDS = 960
 class SibrwdxAdapter(TranscriptionAdapter):
     name = "sibrwdx"
     adapter_type = AdapterType.SYNCHRONOUS
-    # shortcut: Azure's 17999s audio limit is assumed; confirm Sibrwdx's limit before production.
+    # Keep the same recording length limit as English.
     max_audio_length = 17999
 
     @classmethod

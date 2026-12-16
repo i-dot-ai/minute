@@ -20,7 +20,6 @@ class MeetingTitleResponse(BaseModel):
     @field_validator("keywords")
     @classmethod
     def normalize_keywords(cls, keywords: list[str]) -> list[str]:
-        # Azure OpenAI's structured output schema does not support length constraints.
         unique: dict[str, str] = {}
         for keyword in keywords:
             try:

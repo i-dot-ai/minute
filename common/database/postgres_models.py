@@ -46,6 +46,19 @@ class JobStatus(StrEnum):
     FAILED = auto()
 
 
+class QuestionAnswer(BaseTableMixin, table=True):
+    __tablename__ = "transcription_question_answer"
+    created_datetime: datetime = Field(sa_column=created_datetime_column(), default=None)
+    updated_datetime: datetime = Field(sa_column=updated_datetime_column(), default=None)
+    transcription_id: UUID = Field(foreign_key="transcription.id", ondelete="CASCADE", index=True)
+    question: str = Field(sa_column=Column(Text, nullable=False))
+    answer: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
+    status: JobStatus = Field(
+        default=JobStatus.AWAITING_START, sa_column_kwargs={"server_default": JobStatus.AWAITING_START.name}
+    )
+    error: str | None = None
+
+
 class ContentSource(StrEnum):
     MANUAL_EDIT = auto()
     AI_EDIT = auto()

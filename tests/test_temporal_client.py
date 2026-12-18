@@ -9,6 +9,7 @@ from temporalio.client import WorkflowExecutionStatus
 from temporalio.service import RPCError, RPCStatusCode
 
 from backend.utils import temporal
+from common.workflows.question_answer import workflow_id as question_workflow_id
 from common.workflows.transcription import workflow_id
 
 
@@ -78,3 +79,33 @@ async def test_indexed_start_still_only_retries_namespace_not_found(monkeypatch,
             await temporal.start_transcription_workflow(ids[0], ids[1], user_id=ids[2], minute_version_id=ids[3])
         client.start_workflow.assert_awaited_once()
         sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "start_status", [RPCStatusCode.UNAVAILABLE, RPCStatusCode.DEADLINE_EXCEEDED, RPCStatusCode.UNKNOWN]
+)
+@pytest.mark.parametrize("outcome", ["running", "completed", "unknown", "missing"])
+async def test_lost_start_response_is_confirmed_without_starting_twice(monkeypatch, outcome, start_status):
+    start_error = RPCError("Start response lost", start_status, b"")
+    describe = AsyncMock(return_value=SimpleNamespace(status=WorkflowExecutionStatus.RUNNING))
+    if outcome == "completed":
+        describe.return_value.status = WorkflowExecutionStatus.COMPLETED
+    elif outcome in ("missing", "unknown"):
+        describe.side_effect = RPCError(
+            "Cannot describe", RPCStatusCode.NOT_FOUND if outcome == "missing" else RPCStatusCode.UNAVAILABLE, b""
+        )
+    client = SimpleNamespace(
+        start_workflow=AsyncMock(side_effect=start_error),
+        get_workflow_handle=Mock(return_value=SimpleNamespace(describe=describe)),
+    )
+    monkeypatch.setattr(temporal, "get_temporal_client", AsyncMock(return_value=client))
+    qid, uid, tid = [uuid.uuid4() for _ in range(3)]
+    await temporal.start_question_answer_workflow(qid, user_id=uid, transcription_id=tid)
+    client.start_workflow.assert_awaited_once()
+    client.get_workflow_handle.assert_called_once_with(question_workflow_id(str(qid)))
+    describe.assert_awaited_once()
+    assert {pair.key.name: pair.value for pair in client.start_workflow.call_args.kwargs["search_attributes"]} == {
+        "UserId": str(uid),
+        "TranscriptionId": str(tid),
+    }

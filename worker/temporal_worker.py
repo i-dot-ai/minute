@@ -32,6 +32,7 @@ from common.workflows import activities
 from common.workflows.cleanup import CleanupWorkflow
 from common.workflows.metrics import MetricsWorkflow
 from common.workflows.minute_version import MinuteEditWorkflow, MinuteGenerationWorkflow
+from common.workflows.question_answer import QuestionAnswerWorkflow
 from common.workflows.transcription import LLM_TASK_QUEUE, STT_TASK_QUEUE, TASK_QUEUE, TranscriptionWorkflow
 from worker.health import start_health_server
 
@@ -146,6 +147,7 @@ async def _run_workers(settings: Settings, client: Client, ready: asyncio.Event)
                 TranscriptionWorkflow,
                 MinuteGenerationWorkflow,
                 MinuteEditWorkflow,
+                QuestionAnswerWorkflow,
                 CleanupWorkflow,
                 MetricsWorkflow,
             ],

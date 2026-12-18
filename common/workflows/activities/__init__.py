@@ -16,6 +16,7 @@ from common.workflows.activities import (
     generate_title,
     identify_speakers,
     prepare_audio,
+    question_answer,
     summarise,
     transcribe,
 )
@@ -28,12 +29,14 @@ LLM_ACTIVITIES = [  # the only LLM callers
     summarise.summarise,
     generate_minute.generate_minute,
     edit_minute.edit_minute,
+    question_answer.generate_question_answer,
 ]
 WORKFLOW_QUEUE_ACTIVITIES = [
     complete_transcription.complete_transcription,
     fail_transcription.fail_transcription,
     fail_minute.fail_minute_version,
     fail_minute.fail_summarise,
+    question_answer.fail_question_answer,
     cleanup.cleanup_old_records,
     cleanup.delete_orphan_records,
     cleanup.cleanup_failed_records,

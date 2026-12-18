@@ -2,6 +2,7 @@
 
 import mistune
 
+from common.prompts import get_citations_prompt
 from common.services.minute_handler_service import strip_document_code_fence
 from common.templates.citations import (
     combine_consecutive_citations,
@@ -15,6 +16,15 @@ DRAFT = """# Meeting Minutes: Delivery Board
 
 - **Date:** 10 September 2026
 """
+
+
+def test_citation_prompt_uses_transcript_block_indexes():
+    transcript = [
+        {"speaker": "Alex", "text": "Friday.", "start_time": 0.0, "end_time": 1.0},
+        {"speaker": "Sam", "text": "Agreed.", "start_time": 1.0, "end_time": 2.0},
+    ]
+    messages = get_citations_prompt(DRAFT, transcript)
+    assert "[0] Alex: Friday.\n[1] Sam: Agreed." in messages[0]["content"]
 
 
 def test_strip_preamble():

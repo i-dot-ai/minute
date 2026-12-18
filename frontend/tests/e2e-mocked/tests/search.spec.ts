@@ -166,6 +166,7 @@ test('search terms are redacted from frontend telemetry', () => {
         span_id: '0123456789abcdef',
         trace_id: '0123456789abcdef0123456789abcdef',
         start_timestamp: 0,
+        status: 'ok',
         data: { 'http.url': '/transcriptions?q=private' },
       },
     ],

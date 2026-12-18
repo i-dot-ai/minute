@@ -6,12 +6,13 @@ let nextConfig = {
     // 5GB matches limits on deployed environments
     middlewareClientMaxBodySize: 5 * 1024 * 1024 * 1024,
   },
-  webpack: (config) => {
-    config.module.rules.push({
-      test: /\.html$/,
-      type: 'asset/source',
-    })
-    return config
+  turbopack: {
+    rules: {
+      '*.html': {
+        as: '*.js',
+        type: 'raw',
+      },
+    },
   },
   transpilePackages: [
     '@i-dot-ai-npm/component-library-react',

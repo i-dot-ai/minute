@@ -622,6 +622,32 @@ export type PaginatedOrgMembersResponse = {
 }
 
 /**
+ * PaginatedQuestionAnswersResponse
+ */
+export type PaginatedQuestionAnswersResponse = {
+  /**
+   * Items
+   */
+  items: Array<QuestionAnswer>
+  /**
+   * Total Count
+   */
+  total_count: number
+  /**
+   * Page
+   */
+  page: number
+  /**
+   * Page Size
+   */
+  page_size: number
+  /**
+   * Total Pages
+   */
+  total_pages: number
+}
+
+/**
  * PaginatedTranscriptionSearchResponse
  */
 export type PaginatedTranscriptionSearchResponse = {
@@ -745,6 +771,51 @@ export type Question = {
    * Id
    */
   id: string
+}
+
+/**
+ * QuestionAnswer
+ */
+export type QuestionAnswer = {
+  /**
+   * Id
+   */
+  id?: string
+  /**
+   * Created Datetime
+   */
+  created_datetime?: string
+  /**
+   * Updated Datetime
+   */
+  updated_datetime?: string
+  /**
+   * Transcription Id
+   */
+  transcription_id: string
+  /**
+   * Question
+   */
+  question: string
+  /**
+   * Answer
+   */
+  answer?: string
+  status?: JobStatus
+  /**
+   * Error
+   */
+  error?: string | null
+}
+
+/**
+ * QuestionAnswerCreateRequest
+ */
+export type QuestionAnswerCreateRequest = {
+  /**
+   * Question
+   */
+  question: string
 }
 
 /**
@@ -2444,6 +2515,141 @@ export type GetMinuteVersionMinuteVersionsMinuteVersionIdGetResponses = {
 
 export type GetMinuteVersionMinuteVersionsMinuteVersionIdGetResponse =
   GetMinuteVersionMinuteVersionsMinuteVersionIdGetResponses[keyof GetMinuteVersionMinuteVersionsMinuteVersionIdGetResponses]
+
+export type ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetData = {
+  body?: never
+  headers?: {
+    /**
+     * X-Amzn-Oidc-Data
+     */
+    'x-amzn-oidc-data'?: string | null
+  }
+  path: {
+    /**
+     * Transcription Id
+     */
+    transcription_id: string
+  }
+  query?: {
+    /**
+     * Page
+     */
+    page?: number
+    /**
+     * Page Size
+     */
+    page_size?: number
+  }
+  url: '/transcriptions/{transcription_id}/questions'
+}
+
+export type ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetErrors =
+  {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError
+  }
+
+export type ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetError =
+  ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetErrors[keyof ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetErrors]
+
+export type ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: PaginatedQuestionAnswersResponse
+  }
+
+export type ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponse =
+  ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponses[keyof ListQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetResponses]
+
+export type CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostData =
+  {
+    body: QuestionAnswerCreateRequest
+    headers?: {
+      /**
+       * X-Amzn-Oidc-Data
+       */
+      'x-amzn-oidc-data'?: string | null
+    }
+    path: {
+      /**
+       * Transcription Id
+       */
+      transcription_id: string
+    }
+    query?: never
+    url: '/transcriptions/{transcription_id}/questions'
+  }
+
+export type CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostErrors =
+  {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError
+  }
+
+export type CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostError =
+  CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostErrors[keyof CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostErrors]
+
+export type CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    202: QuestionAnswer
+  }
+
+export type CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostResponse =
+  CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostResponses[keyof CreateQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostResponses]
+
+export type GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetData =
+  {
+    body?: never
+    headers?: {
+      /**
+       * X-Amzn-Oidc-Data
+       */
+      'x-amzn-oidc-data'?: string | null
+    }
+    path: {
+      /**
+       * Transcription Id
+       */
+      transcription_id: string
+      /**
+       * Question Id
+       */
+      question_id: string
+    }
+    query?: never
+    url: '/transcriptions/{transcription_id}/questions/{question_id}'
+  }
+
+export type GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetErrors =
+  {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError
+  }
+
+export type GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetError =
+  GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetErrors[keyof GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetErrors]
+
+export type GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: QuestionAnswer
+  }
+
+export type GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetResponse =
+  GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetResponses[keyof GetQuestionAnswerTranscriptionsTranscriptionIdQuestionsQuestionIdGetResponses]
 
 export type GetTemplatesTemplatesGetData = {
   body?: never

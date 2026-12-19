@@ -15,7 +15,7 @@ from google.genai.types import (
 
 from common.settings import get_settings
 
-from .base import ModelAdapter
+from .base import ModelAdapter, StructuredOutputError
 
 settings = get_settings()
 T = TypeVar("T")
@@ -92,6 +92,10 @@ class GeminiModelAdapter(ModelAdapter):
                 }
             ),
         )
+        if response.parsed is None:
+            # Unparseable or cut-off JSON: raise the error callers retry, not an AttributeError later on.
+            msg = f"Gemini returned no parseable {response_format.__name__}"
+            raise StructuredOutputError(msg)
         return response.parsed
 
     async def chat(self, messages: list[dict[str, str]]) -> str:

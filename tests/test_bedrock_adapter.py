@@ -3,15 +3,17 @@
 # These tests replace the adapter's private Converse seam and inspect its request config.
 # ruff: noqa: SLF001
 
+import json
 import logging
 from unittest.mock import AsyncMock
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from common.llm.adapters.bedrock import (
     BedrockModelAdapter,
     StructuredOutputError,
+    to_output_schema,
 )
 from common.llm.client import ChatBot
 
@@ -89,38 +91,53 @@ async def test_chat_warns_when_max_tokens_reached(caplog):
 
 
 @pytest.mark.asyncio
-async def test_structured_chat_validates_tool_input():
+async def test_structured_chat_sends_json_schema_and_parses_reply():
     adapter = _adapter()
-    adapter._converse = AsyncMock(
-        return_value=_response(
-            {"text": "Recording it now."},
-            {
-                "toolUse": {
-                    "toolUseId": "t1",
-                    "name": "record_response",
-                    "input": {"color": "red", "bedrooms": 3},
-                }
-            },
-            stop_reason="tool_use",
-        )
-    )
+    adapter._converse = AsyncMock(return_value=_response({"text": '{"color": "red", "bedrooms": 3}'}))
+
     result = await adapter.structured_chat([{"role": "user", "content": "A red house, 3 bedrooms"}], House)
 
     assert result == House(color="red", bedrooms=3)
-    tool_config = adapter._converse.await_args.kwargs["tool_config"]
-    tool_spec = tool_config["tools"][0]["toolSpec"]
-    assert tool_spec["name"] == "record_response"
-    assert tool_spec["inputSchema"]["json"] == House.model_json_schema()
-    # Claude Sonnet 5.5 rejects forced tool choice, so the tool is offered with auto.
-    assert tool_config["toolChoice"] == {"auto": {}}
+    text_format = adapter._converse.await_args.kwargs["output_config"]["textFormat"]
+    assert text_format["type"] == "json_schema"
+    json_schema = text_format["structure"]["jsonSchema"]
+    assert json_schema["name"] == "House"
+    assert json.loads(json_schema["schema"]) == to_output_schema(House.model_json_schema())
 
 
+@pytest.mark.parametrize(
+    ("text", "stop_reason"),
+    [('{"color": "red", "bedr', "max_tokens"), ("", "refusal"), ('{"color": "red"}', "end_turn")],
+)
 @pytest.mark.asyncio
-async def test_structured_chat_raises_when_model_makes_no_tool_call():
+async def test_structured_chat_raises_when_reply_does_not_validate(text, stop_reason):
     adapter = _adapter()
-    adapter._converse = AsyncMock(return_value=_response({"text": "It is a red house."}))
-    with pytest.raises(StructuredOutputError, match="end_turn"):
+    adapter._converse = AsyncMock(return_value=_response({"text": text}, stop_reason=stop_reason))
+    with pytest.raises(StructuredOutputError, match=stop_reason):
         await adapter.structured_chat([{"role": "user", "content": "A red house"}], House)
+
+
+class Room(BaseModel):
+    minimum: str = Field(max_length=10)
+    area: float = Field(ge=0)
+
+
+class Plan(BaseModel):
+    rooms: list[Room] = Field(min_length=1)
+    owner: Room | None = None
+
+
+def test_to_output_schema_closes_objects_and_drops_unsupported_constraints():
+    schema = to_output_schema(Plan.model_json_schema())
+
+    assert schema["additionalProperties"] is False
+    assert "minItems" not in schema["properties"]["rooms"]
+    room = schema["$defs"]["Room"]
+    assert room["additionalProperties"] is False
+    # A property that shares a keyword's name is kept; only the constraints go.
+    assert set(room["properties"]) == {"minimum", "area"}
+    assert "maxLength" not in room["properties"]["minimum"]
+    assert "minimum" not in room["properties"]["area"]
 
 
 @pytest.mark.asyncio
@@ -130,7 +147,7 @@ async def test_converse_request_shape():
     client.converse.return_value = _response({"text": "ok"})
     session_client = AsyncMock()
     session_client.__aenter__.return_value = client
-    adapter._session.client = lambda *_args, **_kwargs: session_client
+    adapter._session.create_client = lambda *_args, **_kwargs: session_client
 
     await adapter.chat([{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Hi"}])
 

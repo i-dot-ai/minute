@@ -1,8 +1,9 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import aioboto3
+from aiobotocore.session import get_session
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -11,17 +12,18 @@ from common.settings import get_settings
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
+DOWNLOAD_CHUNK_BYTES = 1024 * 1024
 
 
 @asynccontextmanager
 async def _create_boto3_s3_client():
-    async_session = aioboto3.Session()
+    async_session = get_session()
     if settings.USE_MINISTACK and settings.ENVIRONMENT == "local":
         # MiniStack does not validate credentials, so pass dummies rather than the
         # real session in .env. Path-style addressing keeps presigned
         # URLs as <endpoint>/<bucket>/<key>; the default virtual-host style would
         # produce <bucket>.localhost, which does not resolve.
-        client = async_session.client(
+        client = async_session.create_client(
             "s3",
             aws_access_key_id="YOUR_ACCESS_KEY_ID",
             aws_secret_access_key="YOUR_SECRET_ACCESS_KEY",  # noqa: S106
@@ -30,7 +32,7 @@ async def _create_boto3_s3_client():
             config=Config(s3={"addressing_style": "path"}),
         )
     else:
-        client = async_session.client("s3", region_name=settings.AWS_REGION)
+        client = async_session.create_client("s3", region_name=settings.AWS_REGION)
 
     async with client as s3:
         yield s3
@@ -43,12 +45,20 @@ class S3StorageService(StorageService):
     @classmethod
     async def upload(cls, key: str, path: Path) -> None:
         async with _create_boto3_s3_client() as session:
-            await session.upload_file(str(path), settings.DATA_S3_BUCKET, key)
+            with path.open("rb") as body:
+                await session.put_object(Bucket=settings.DATA_S3_BUCKET, Key=key, Body=body)
 
     @classmethod
     async def download(cls, key: str, path: Path) -> None:
         async with _create_boto3_s3_client() as session:
-            await session.download_file(cls.DATA_S3_BUCKET, key, path)
+            response = await session.get_object(Bucket=cls.DATA_S3_BUCKET, Key=key)
+            file = await asyncio.to_thread(Path(path).open, "wb")
+            try:
+                async with response["Body"] as stream:
+                    async for chunk in stream.iter_chunks(chunk_size=DOWNLOAD_CHUNK_BYTES):
+                        await asyncio.to_thread(file.write, chunk)
+            finally:
+                await asyncio.to_thread(file.close)
 
     @classmethod
     async def generate_presigned_url_put_object(cls, key: str, expiry_seconds: int) -> str:

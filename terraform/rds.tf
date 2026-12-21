@@ -17,9 +17,9 @@ module "rds" {
   aurora_min_scaling                    = 0.5
   aurora_max_scaling                    = 1
   aurora_instance_count                 = 1
-  deletion_protection                   = var.env == "dev" ? false : true
+  deletion_protection                   = var.env == "development" ? false : true
   env                                   = var.env
   rds_vpn_access_ips                    = data.aws_wafv2_ip_set.ip_whitelist_internal.addresses
-  enable_performance_insights           = var.env == "dev" ? false : true
-  performance_insights_retention_period = var.env == "dev" ? null : 7
+  enable_performance_insights           = var.env == "development" ? false : true
+  performance_insights_retention_period = var.env == "development" ? null : 7
 }

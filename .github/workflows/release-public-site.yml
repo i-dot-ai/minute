@@ -1,17 +1,19 @@
 name: release-public-site
-run-name: Release Public Website - ${{ inputs.env }}
+run-name: Release Public Website - ${{ inputs.env || 'development' }}
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       env:
         type: choice
-        description: "Environment to deploy to"
+        description: Environment to deploy to
         required: true
         options:
-          - dev
-          - preprod
-          - prod
+          - development
+          - staging
+          - production
 
 permissions:
   contents: read
@@ -19,36 +21,35 @@ permissions:
   checks: write
 
 jobs:
-  release-dev-manual:
-    if: github.event_name == 'workflow_dispatch' && inputs.env == 'dev'
+  release-development:
+    if: github.ref_name == 'main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.env == 'development'))
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/build-and-deploy-static-site.yml@main
     with:
-      ENVIRONMENT: dev
+      ENVIRONMENT: development
       COMMIT_HASH: ${{ github.sha }}
-      SITE_URL: https://minute.dev.ai.gov.uk
+      SITE_URL: https://minute.development.ai.gov.uk
       BUILD_DIRECTORY: frontend/dist
       INSTALL_COMMAND: cd frontend && npm ci
       BUILD_COMMAND: cd frontend && npm run public-site:build
     secrets: inherit
 
-  release-preprod-manual:
-    if: github.event_name == 'workflow_dispatch' && inputs.env == 'preprod'
+  release-staging:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.env == 'staging'
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/build-and-deploy-static-site.yml@main
     with:
-      ENVIRONMENT: preprod
+      ENVIRONMENT: staging
       COMMIT_HASH: ${{ github.sha }}
-      SITE_URL: https://minute.preprod.ai.gov.uk
+      SITE_URL: https://minute.staging.ai.gov.uk
       BUILD_DIRECTORY: frontend/dist
       INSTALL_COMMAND: cd frontend && npm ci
       BUILD_COMMAND: cd frontend && npm run public-site:build
     secrets: inherit
 
-  # Prod only releaseable from main branch - job skipped otherwise.
-  release-prod-manual:
-    if: github.event_name == 'workflow_dispatch' && inputs.env == 'prod' && github.ref_name == 'main'
+  release-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.env == 'production'
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/build-and-deploy-static-site.yml@main
     with:
-      ENVIRONMENT: prod
+      ENVIRONMENT: production
       COMMIT_HASH: ${{ github.sha }}
       SITE_URL: https://minute.ai.gov.uk
       BUILD_DIRECTORY: frontend/dist

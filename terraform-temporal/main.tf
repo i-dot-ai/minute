@@ -3,7 +3,7 @@
 # and handed out via TEMPORAL_ADDRESS in the application's ecs.tf. This root has separate state.
 #
 # ponytail: one server container runs every role, and a single Aurora writer holds persistence. That
-# is fine for dev and low volume. Before this carries real production load, split frontend/history/
+# is fine for development and low volume. Before this carries real production load, split frontend/history/
 # matching/worker into their own services and add replicas (and consider a separate visibility store).
 
 # --- persistence: dedicated Aurora Postgres, same module as the app database ---
@@ -22,7 +22,7 @@ module "temporal_db" {
   aurora_min_scaling      = 0.5
   aurora_max_scaling      = 1
   aurora_instance_count   = 1
-  deletion_protection     = var.env == "dev" ? false : true
+  deletion_protection     = var.env == "development" ? false : true
   backup_retention_period = 35
   env                     = var.env
 }
@@ -69,8 +69,8 @@ module "temporal" {
   image_tag                  = var.image_tag
   ecr_repository_uri         = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com/minute-temporal"
   container_port             = 7233
-  cpu                        = var.env == "prod" ? 2048 : 1024
-  memory                     = var.env == "prod" ? 4096 : 2048
+  cpu                        = var.env == "production" ? 2048 : 1024
+  memory                     = var.env == "production" ? 4096 : 2048
   wait_for_ready_state       = true
   desired_app_count          = 1
   autoscaling_minimum_target = 1

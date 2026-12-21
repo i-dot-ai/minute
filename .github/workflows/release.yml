@@ -4,14 +4,7 @@ name: release-infrastructure
 
 on:
   push:
-    tags:
-      - release-dev-**
-      - release-preprod-**
-      - release-temporal-server-dev-**
-      - release-temporal-server-preprod-**
-  
-  # Move to manual release until we are confident we can handle deploys 
-  # during meeting recordings
+    branches: [main]
   workflow_dispatch:
     inputs:
       component:
@@ -20,10 +13,10 @@ on:
         options: [app, temporal-server]
         default: app
       environment:
-        description: Deployment environment (production requires main)
+        description: Deployment environment
         type: choice
-        options: [dev, preprod, prod]
-        default: dev
+        options: [development, staging, production]
+        default: development
       server_upgrade_reviewed:
         description: For production server releases, confirm the supported upgrade path and restore procedure were reviewed
         type: boolean
@@ -32,11 +25,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: minute-release-${{ github.event_name == 'workflow_dispatch' && inputs.environment || ((startsWith(github.ref_name, 'release-dev-') || startsWith(github.ref_name, 'release-temporal-server-dev-')) && 'dev' || 'preprod') }}
+  group: minute-release-${{ inputs.environment || 'development' }}
   cancel-in-progress: false
 
 jobs:
   set-vars:
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,29 +75,27 @@ jobs:
           RELEASE_ENVIRONMENT: ${{ inputs.environment }}
           SERVER_UPGRADE_REVIEWED: ${{ inputs.server_upgrade_reviewed }}
         run: |
+          if [[ "$RELEASE_REF" != main ]]; then
+            echo "Releases require main" >&2
+            exit 1
+          fi
           if [[ "$RELEASE_EVENT" == workflow_dispatch ]]; then
             component="$RELEASE_COMPONENT"
             environment="$RELEASE_ENVIRONMENT"
-          elif [[ "$RELEASE_REF" == release-temporal-server-* ]]; then
-            component=temporal-server
-            environment="${RELEASE_REF#release-temporal-server-}"
-            environment="${environment%%-*}"
-          else
+          elif [[ "$RELEASE_EVENT" == push ]]; then
             component=app
-            environment="${RELEASE_REF#release-}"
-            environment="${environment%%-*}"
-          fi
-          case "$environment" in dev|preprod|prod) ;; *) exit 1 ;; esac
-          if [[ "$environment" == prod && "$RELEASE_REF" != main ]]; then
-            echo "Production releases require main" >&2
+            environment=development
+          else
+            echo "Unsupported release event: $RELEASE_EVENT" >&2
             exit 1
           fi
+          case "$environment" in development|staging|production) ;; *) exit 1 ;; esac
           case "$component" in
             app) folder=terraform ;;
             temporal-server) folder=terraform-temporal ;;
             *) exit 1 ;;
           esac
-          if [[ "$component" == temporal-server && "$environment" == prod && "$SERVER_UPGRADE_REVIEWED" != true ]]; then
+          if [[ "$component" == temporal-server && "$environment" == production && "$SERVER_UPGRADE_REVIEWED" != true ]]; then
             echo "Review the Temporal upgrade path and restore procedure before a production server release" >&2
             exit 1
           fi
@@ -114,7 +106,7 @@ jobs:
 
   build-app:
     needs: set-vars
-    if: needs.set-vars.outputs.component == 'app'
+    if: github.ref_name == 'main' && needs.set-vars.outputs.component == 'app'
     permissions:
       contents: read
       id-token: write
@@ -125,7 +117,7 @@ jobs:
 
   build-temporal:
     needs: set-vars
-    if: needs.set-vars.outputs.component == 'temporal-server'
+    if: github.ref_name == 'main' && needs.set-vars.outputs.component == 'temporal-server'
     permissions:
       contents: read
       id-token: write
@@ -137,7 +129,7 @@ jobs:
 
   build-temporal-admin:
     needs: set-vars
-    if: needs.set-vars.outputs.component == 'temporal-server'
+    if: github.ref_name == 'main' && needs.set-vars.outputs.component == 'temporal-server'
     permissions:
       contents: read
       id-token: write
@@ -148,6 +140,7 @@ jobs:
     secrets: inherit
 
   start-runner:
+    if: github.ref_name == 'main'
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/start-runner.yml@main
     needs: set-vars
     permissions:
@@ -165,7 +158,7 @@ jobs:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
 
   apply-infra:
-    if: ${{ !cancelled() && needs.set-vars.result == 'success' && needs.start-runner.result == 'success' && ((needs.set-vars.outputs.component == 'app' && needs.build-app.result == 'success') || (needs.set-vars.outputs.component == 'temporal-server' && needs.build-temporal.result == 'success' && needs.build-temporal-admin.result == 'success')) }}
+    if: ${{ github.ref_name == 'main' && !cancelled() && needs.set-vars.result == 'success' && needs.start-runner.result == 'success' && ((needs.set-vars.outputs.component == 'app' && needs.build-app.result == 'success') || (needs.set-vars.outputs.component == 'temporal-server' && needs.build-temporal.result == 'success' && needs.build-temporal-admin.result == 'success')) }}
     needs:
       - set-vars
       - start-runner
@@ -193,7 +186,7 @@ jobs:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
 
   notify-slack:
-    if: ${{ always() && needs.set-vars.result == 'success' }}
+    if: ${{ always() && github.ref_name == 'main' && needs.set-vars.result == 'success' }}
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/slack-notify.yml@main
     permissions: {}
     needs:
@@ -221,7 +214,7 @@ jobs:
       id-token: write
       contents: read
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/stop-runner.yml@main
-    if: needs.start-runner.outputs.use-persisted == 0 && always()
+    if: ${{ always() && github.ref_name == 'main' && needs.start-runner.outputs.use-persisted == 0 }}
     with:
       RUNNER_LABEL: ${{ needs.start-runner.outputs.label }}
       EC2_INSTANCE_ID: ${{ needs.start-runner.outputs.ec2-instance-id }}

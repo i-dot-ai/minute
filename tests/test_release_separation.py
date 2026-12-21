@@ -36,9 +36,15 @@ def test_make_applies_and_tags_only_selected_component(commands, folder):
     if folder == "terraform":
         env = {**env, "ADMIN_STATUS": "1"}
     repos = "minute-temporal" if folder == "terraform-temporal" else "minute-backend,minute-frontend,minute-worker"
-    args = ["make", f"INFRASTRUCTURE_FOLDER={folder}", "env=dev", "IMAGE_TAG=test-commit", "ECR_REPO=wrong-repository"]
+    args = [
+        "make",
+        f"INFRASTRUCTURE_FOLDER={folder}",
+        "env=development",
+        "IMAGE_TAG=test-commit",
+        "ECR_REPO=wrong-repository",
+    ]
     subprocess.run([*args, "tf_auto_apply"], cwd=ROOT, env=env, check=True, capture_output=True)
-    subprocess.run([*args, "docker_update_tag", "tag=dev"], cwd=ROOT, env=env, check=True, capture_output=True)
+    subprocess.run([*args, "docker_update_tag", "tag=development"], cwd=ROOT, env=env, check=True, capture_output=True)
     lines = log.read_text().splitlines()
     terraform = [line for line in lines if line.startswith("terraform ")]
     assert terraform
@@ -59,7 +65,13 @@ def test_make_applies_and_tags_only_selected_component(commands, folder):
 def test_missing_images_stop_before_terraform_apply(commands):
     env, log = commands
     result = subprocess.run(
-        ["make", "tf_auto_apply", "env=dev", "INFRASTRUCTURE_FOLDER=terraform-temporal", "IMAGE_TAG=test-commit"],
+        [
+            "make",
+            "tf_auto_apply",
+            "env=development",
+            "INFRASTRUCTURE_FOLDER=terraform-temporal",
+            "IMAGE_TAG=test-commit",
+        ],
         cwd=ROOT,
         env={**env, "JQ_STATUS": "1"},
         capture_output=True,
@@ -72,7 +84,13 @@ def test_missing_images_stop_before_terraform_apply(commands):
 def test_failed_migration_leaves_server_unchanged(commands):
     env, log = commands
     result = subprocess.run(
-        ["make", "tf_auto_apply", "env=dev", "INFRASTRUCTURE_FOLDER=terraform-temporal", "IMAGE_TAG=test-commit"],
+        [
+            "make",
+            "tf_auto_apply",
+            "env=development",
+            "INFRASTRUCTURE_FOLDER=terraform-temporal",
+            "IMAGE_TAG=test-commit",
+        ],
         cwd=ROOT,
         env={**env, "ADMIN_STATUS": "1"},
         check=False,
@@ -88,7 +106,13 @@ def test_failed_migration_leaves_server_unchanged(commands):
 def test_image_tagging_publishes_only_selected_repository(commands):
     env, log = commands
     subprocess.run(
-        ["make", "docker_update_tag", "tag=dev", "INFRASTRUCTURE_FOLDER=terraform-temporal", "IMAGE_TAG=test-commit"],
+        [
+            "make",
+            "docker_update_tag",
+            "tag=development",
+            "INFRASTRUCTURE_FOLDER=terraform-temporal",
+            "IMAGE_TAG=test-commit",
+        ],
         cwd=ROOT,
         env={**env, "JQ_STATUS": "1"},
         capture_output=True,
@@ -96,8 +120,8 @@ def test_image_tagging_publishes_only_selected_repository(commands):
     )
     published = [line for line in log.read_text().splitlines() if line.startswith("aws ecr put-image")]
     assert len(published) == 2
-    assert "--repository-name minute-temporal --image-tag dev" in published[0]
-    assert "--repository-name minute-temporal --image-tag dev-admin" in published[1]
+    assert "--repository-name minute-temporal --image-tag development" in published[0]
+    assert "--repository-name minute-temporal --image-tag development-admin" in published[1]
     fetched = [line for line in log.read_text().splitlines() if line.startswith("aws ecr batch-get-image")]
     assert "imageTag=test-commit " in fetched[0]
     assert "imageTag=test-commit-admin " in fetched[1]
@@ -165,7 +189,13 @@ def test_missing_admin_image_stops_before_migrations(commands):
         '#!/bin/sh\ncat >/dev/null\nif grep -q "imageTag=test-commit-admin" "$COMMAND_LOG"; then exit 1; fi\n'
     )
     result = subprocess.run(
-        ["make", "tf_auto_apply", "env=dev", "INFRASTRUCTURE_FOLDER=terraform-temporal", "IMAGE_TAG=test-commit"],
+        [
+            "make",
+            "tf_auto_apply",
+            "env=development",
+            "INFRASTRUCTURE_FOLDER=terraform-temporal",
+            "IMAGE_TAG=test-commit",
+        ],
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -180,14 +210,17 @@ def test_missing_admin_image_stops_before_migrations(commands):
 @pytest.mark.parametrize(
     ("event", "ref", "component", "environment", "expected_folder"),
     [
-        ("push", "release-dev-feature-test", "", "", "terraform"),
-        ("push", "release-preprod-feature-test", "", "", "terraform"),
-        ("push", "release-temporal-server-dev-feature-test", "", "", "terraform-temporal"),
-        ("push", "release-temporal-server-preprod-feature-test", "", "", "terraform-temporal"),
-        ("workflow_dispatch", "main", "app", "prod", "terraform"),
-        ("workflow_dispatch", "main", "temporal-server", "prod", "terraform-temporal"),
-        ("workflow_dispatch", "main", "temporal-admin", "dev", None),
-        ("workflow_dispatch", "feature", "temporal-server", "prod", None),
+        ("push", "main", "", "", "terraform"),
+        ("workflow_dispatch", "main", "app", "development", "terraform"),
+        ("workflow_dispatch", "main", "app", "staging", "terraform"),
+        ("workflow_dispatch", "main", "app", "production", "terraform"),
+        ("workflow_dispatch", "main", "temporal-server", "development", "terraform-temporal"),
+        ("workflow_dispatch", "main", "temporal-server", "staging", "terraform-temporal"),
+        ("workflow_dispatch", "main", "temporal-server", "production", "terraform-temporal"),
+        ("workflow_dispatch", "main", "temporal-admin", "development", None),
+        ("workflow_dispatch", "main", "app", "invalid", None),
+        ("workflow_dispatch", "feature", "app", "development", None),
+        ("schedule", "main", "app", "development", None),
     ],
 )
 def test_github_release_routing(commands, tmp_path, event, ref, component, environment, expected_folder):
@@ -272,7 +305,10 @@ def test_image_publication_is_release_only_and_uses_the_resolved_commit():
     for filename in ("build-one.yml", "build-fe.yml"):
         workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
         assert set(workflow[True]) == {"workflow_call"}
-        assert workflow["jobs"]["start-runner"]["if"] == "needs.set-vars.outputs.image-exists == 'false'"
+        assert (
+            workflow["jobs"]["start-runner"]["if"]
+            == "github.ref_name == 'main' && needs.set-vars.outputs.image-exists == 'false'"
+        )
         assert workflow["concurrency"]["cancel-in-progress"] is False
         assert workflow["concurrency"]["queue"] == "max"
         assert any(
@@ -376,7 +412,7 @@ def test_commit_checks_build_locally_without_publishing():
 def test_slack_runs_despite_failed_or_skipped_deployment_dependencies():
     workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     notification = workflow["jobs"]["notify-slack"]
-    assert notification["if"] == "${{ always() && needs.set-vars.result == 'success' }}"
+    assert notification["if"] == "${{ always() && github.ref_name == 'main' && needs.set-vars.result == 'success' }}"
     assert "apply-infra" in notification["needs"]
     assert notification["with"]["RUNNER_LABEL"] == "ubuntu-latest"
     assert "needs.apply-infra.result == 'success'" in notification["with"]["WORKFLOW_PASSED"]
@@ -401,7 +437,7 @@ def test_production_server_release_requires_upgrade_acknowledgement(commands, tm
             "RELEASE_REF": "main",
             "RELEASE_EVENT": "workflow_dispatch",
             "RELEASE_COMPONENT": "temporal-server",
-            "RELEASE_ENVIRONMENT": "prod",
+            "RELEASE_ENVIRONMENT": "production",
             "SERVER_UPGRADE_REVIEWED": "false",
         },
     )

@@ -2,8 +2,8 @@ locals {
   backend_port  = 8080
   frontend_port = 8081
 
-  MAX_LLM_PROCESSES   = terraform.workspace == "prod" ? 8 : 4
-  STT_MAX_CONCURRENCY = terraform.workspace == "prod" ? 4 : 2
+  MAX_LLM_PROCESSES   = terraform.workspace == "production" ? 8 : 4
+  STT_MAX_CONCURRENCY = terraform.workspace == "production" ? 4 : 2
 
   shared_environment_variables = {
     "ENVIRONMENT" : terraform.workspace,
@@ -78,8 +78,8 @@ module "backend" {
   ]
 
   container_port = local.backend_port
-  memory         = terraform.workspace == "prod" ? 8192 : 4096
-  cpu            = terraform.workspace == "prod" ? 4096 : 2048
+  memory         = terraform.workspace == "production" ? 8192 : 4096
+  cpu            = terraform.workspace == "production" ? 4096 : 2048
 
   http_healthcheck = false
   container_healthcheck = {
@@ -123,8 +123,8 @@ module "frontend" {
 
 
   container_port = local.frontend_port
-  memory         = terraform.workspace == "prod" ? 2048 : 1024
-  cpu            = terraform.workspace == "prod" ? 1024 : 512
+  memory         = terraform.workspace == "production" ? 2048 : 1024
+  cpu            = terraform.workspace == "production" ? 1024 : 512
 
   health_check = {
     accepted_response   = 200
@@ -152,9 +152,9 @@ module "worker" {
   # checkov:skip=CKV_SECRET_4:Skip secret check as these have to be used within the Github Action
   # checkov:skip=CKV_TF_1: We're using semantic versions instead of commit hash
   source                       = "git::https://github.com/i-dot-ai/i-dot-ai-core-terraform-modules.git//modules/infrastructure/ecs?ref=v11.0.0-ecs"
-  desired_app_count            = terraform.workspace == "prod" ? 2 : 1
-  autoscaling_minimum_target   = terraform.workspace == "prod" ? 2 : 1
-  autoscaling_maximum_target   = terraform.workspace == "prod" ? 4 : 2
+  desired_app_count            = terraform.workspace == "production" ? 2 : 1
+  autoscaling_minimum_target   = terraform.workspace == "production" ? 2 : 1
+  autoscaling_maximum_target   = terraform.workspace == "production" ? 4 : 2
   image_tag                    = var.image_tag
   ecr_repository_uri           = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com/minute-worker"
   vpc_id                       = data.terraform_remote_state.vpc.outputs.vpc_id
@@ -182,8 +182,8 @@ module "worker" {
     } if contains(local.worker_secret_names, k)
   ]
 
-  memory            = terraform.workspace == "prod" ? 8192 : 4096
-  cpu               = terraform.workspace == "prod" ? 4096 : 2048
+  memory            = terraform.workspace == "production" ? 8192 : 4096
+  cpu               = terraform.workspace == "production" ? 4096 : 2048
   ephemeral_storage = 40
 
   http_healthcheck = false

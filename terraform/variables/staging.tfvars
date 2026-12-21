@@ -1,6 +1,6 @@
-env = "prod"
+env = "staging"
 universal_tags = {
-  "Environment" = "prod",
+  "Environment" = "staging",
   "Project"     = "minute"
   "Owner"       = "i-dot-ai"
   "Deployed"    = "Terraform"

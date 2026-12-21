@@ -12,8 +12,8 @@ from pathlib import Path
 import requests
 
 BASES = {
-    "dev": "https://minute.dev.i.ai.gov.uk",
-    "preprod": "https://minute.preprod.i.ai.gov.uk",
+    "development": "https://minute.development.i.ai.gov.uk",
+    "staging": "https://minute.staging.i.ai.gov.uk",
     "local": "http://localhost:3000",
 }
 
@@ -115,7 +115,7 @@ def get_results(env: str, files: list[Path], cookie: str) -> list[dict]:
 
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--env", choices=["local", "dev", "preprod"])
+    parser.add_argument("--env", choices=["local", "development", "staging"])
     parser.add_argument("--scenario", required=True)
     parser.add_argument("--n", type=int, required=True)
     parser.add_argument("--cookie", default="")

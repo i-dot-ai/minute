@@ -15,6 +15,7 @@ import {
 import { useRenameTranscription } from '@/components/recent-meetings/rename-transcription'
 import { useSaveMeetingTime } from '@/hooks/use-save-meeting-time'
 import { useSaveTranscription } from '@/hooks/use-save-transcription'
+import { usePanelResize } from '@/hooks/use-panel-resize'
 import {
   TranscriptMatch,
   useTranscriptSearch,
@@ -52,6 +53,8 @@ import { FormProvider, useFieldArray, useForm } from 'react-hook-form'
 import { NewMinuteDialog } from '@/app/transcriptions/[transcriptionId]/MinuteTab/NewMinuteDialog'
 import QAndASidePanel from '@/components/search/qAndASidePanel'
 import InPageSearchResults from '@/components/search/inPageSearchResults'
+import { ResizeHandle } from '@/components/ui/resize-handle'
+import { SkipLink } from '@i-dot-ai-npm/component-library-react'
 
 export default function TranscriptPage({
   params,
@@ -82,6 +85,11 @@ export default function TranscriptPage({
   const [submittedTerm, setSubmittedTerm] = useState('')
   const [showQAndASidePanel, setShowQAndASidePanel] = useState(false)
   const [questionId, setQuestionId] = useState<string>()
+  const {
+    containerRef: transcriptLayoutRef,
+    panelStyle: qAndAPanelStyle,
+    handleProps,
+  } = usePanelResize()
   const queryClient = useQueryClient()
   const hasQuestionHistory = questionHistory?.items.find(
     (item) => item.status !== 'failed'
@@ -613,7 +621,10 @@ export default function TranscriptPage({
           </div>
         </div>
         <div className="flex min-h-0 w-full flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
+          <div
+            ref={transcriptLayoutRef}
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible"
+          >
             {!isEditing && showQAndASidePanel && (
               <div className="md:hidden">
                 <QAndASidePanel
@@ -629,9 +640,22 @@ export default function TranscriptPage({
               </div>
             )}
             <div className="md:min-h-0 md:flex-1 md:overflow-y-auto">
-              <div
-                className={`govuk-width-container govuk-width-container--with-secondary-nav ${!isEditing && showQAndASidePanel ? 'govuk-width-container--with-search-panel' : ''}`}
-              >
+              {!isEditing && showQAndASidePanel && (
+                <div className="hidden md:block">
+                  <SkipLink
+                    href="#ai-summary-title"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      document.getElementById('ai-summary-title')?.focus()
+                    }}
+                  >
+                    {submittedTerm
+                      ? 'Skip to AI summary'
+                      : 'Skip to search history'}
+                  </SkipLink>
+                </div>
+              )}
+              <div className="govuk-width-container govuk-width-container--with-secondary-nav">
                 <div
                   className={`govuk-grid-row ${isEditing ? 'bg-(--govuk-surface-background-colour)' : ''}`}
                 >
@@ -758,18 +782,26 @@ export default function TranscriptPage({
               </div>
             </div>
             {!isEditing && showQAndASidePanel && (
-              <div className="hidden w-[50%] max-w-80 overflow-y-auto md:block">
-                <QAndASidePanel
-                  onClose={() => setShowQAndASidePanel(false)}
-                  submittedTerm={submittedTerm}
-                  transcriptionId={transcriptionId}
-                  questionId={questionId}
-                  dialogueEntries={transcription.dialogue_entries ?? []}
-                  onPlay={hasRecordings ? playFrom : undefined}
-                  askFailed={askFailed}
-                  onRetry={retryQuestion}
-                />
-              </div>
+              <>
+                <ResizeHandle panelId="q-and-a-panel" {...handleProps} />
+                <div
+                  id="q-and-a-panel"
+                  className="hidden min-w-0 shrink-0 overflow-y-auto md:block"
+                  style={qAndAPanelStyle}
+                >
+                  <QAndASidePanel
+                    onClose={() => setShowQAndASidePanel(false)}
+                    submittedTerm={submittedTerm}
+                    transcriptionId={transcriptionId}
+                    focusable
+                    questionId={questionId}
+                    dialogueEntries={transcription.dialogue_entries ?? []}
+                    onPlay={hasRecordings ? playFrom : undefined}
+                    askFailed={askFailed}
+                    onRetry={retryQuestion}
+                  />
+                </div>
+              </>
             )}
           </div>
         </div>

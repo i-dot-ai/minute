@@ -374,6 +374,9 @@ test.describe('question history', () => {
     await page.getByRole('button', { name: 'Open search history' }).click()
 
     await expect(
+      page.getByRole('link', { name: 'Skip to search history' })
+    ).toBeVisible()
+    await expect(
       panel.getByRole('heading', { name: 'Search history' })
     ).toBeVisible()
     await expect(panel.getByRole('link')).toHaveCount(5)
@@ -462,4 +465,29 @@ test.describe('question history', () => {
     await expect(page).toHaveURL(/&question=past-2$/)
     await expect(panel.getByText('The past answer.')).toBeVisible()
   })
+})
+
+test('a skip link focuses the AI summary heading without losing the search', async ({
+  page,
+}) => {
+  await goToTranscriptPage(page, meeting1.title!)
+  const skipLink = page.getByRole('link', { name: 'Skip to AI summary' })
+  await expect(skipLink).toHaveCount(0)
+
+  const searchBox = page.getByLabel('Search or ask a question')
+  await searchBox.fill('fridays')
+  await searchBox.press('Enter')
+  const panel = page.getByRole('complementary', { name: 'AI search results' })
+  await expect(panel.getByText('Students skip on Fridays.')).toBeVisible()
+
+  await expect(skipLink).toBeVisible()
+  await expect(skipLink).toHaveAttribute('href', '#ai-summary-title')
+
+  const urlBeforeClick = page.url()
+  // The skip link is visually hidden until focused, so activate it by keyboard
+  await skipLink.press('Enter')
+
+  await expect(panel.getByRole('heading', { name: 'AI summary' })).toBeFocused()
+  await expect(page).toHaveURL(urlBeforeClick)
+  await expect(panel.getByText('Students skip on Fridays.')).toBeVisible()
 })

@@ -54,7 +54,7 @@ export default async function RootLayout({
                       <main
                         id="main-content"
                         tabIndex={-1}
-                        className="sm:relative sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:[scrollbar-gutter:stable]"
+                        className="sm:relative sm:min-h-0 sm:flex-1 sm:overflow-y-auto"
                       >
                         {children}
                       </main>

@@ -220,12 +220,6 @@ export const pageTours: PageTour[] = [
         title: 'Generate new summary',
       },
       {
-        target: '#tour-show-references',
-        content:
-          'Show references to easily view where in the transcript the summary is referencing. Or hide them for easier reading.',
-        title: 'Show references',
-      },
-      {
         target: '#tour-export-summary',
         content:
           'Export the summary to a Word document or copy the text to your clipboard.',
@@ -236,12 +230,6 @@ export const pageTours: PageTour[] = [
         content:
           'You can edit the text manually or with AI, update the speaker names, or go through the version history.',
         title: 'Edit',
-      },
-      {
-        target: '#tour-delete-summary',
-        content:
-          'Delete the summary here. This will only delete this summary, all other summaries, transcriptions and recordings will remain.',
-        title: 'Delete summary',
       },
       {
         target: '#tour-summaries',

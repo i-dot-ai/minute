@@ -10,6 +10,7 @@ import { citationRegexWithSpace } from '@/lib/citationRegex'
 import { sanitizeTemplateHtml } from '@/lib/sanitise'
 import { transcriptSearchHash } from '@/lib/search-privacy'
 import { Play, Wand2Icon } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 
 const QAndASidePanel = ({
@@ -75,6 +76,10 @@ const QAndASidePanel = ({
 
   const pastQuestions =
     history?.items.filter((item) => item.status !== 'failed') ?? []
+
+  const questionHash = questionId
+    ? transcriptSearchHash(submittedTerm, questionId)
+    : ''
 
   return (
     <aside
@@ -163,20 +168,12 @@ const QAndASidePanel = ({
                             {formatTime(entry.start_time)}
                           </span>
                         )}
-                        <button
-                          type="button"
+                        <Link
+                          href={`/transcriptions/${transcriptionId}/transcript?entry=${index}${questionHash}`}
                           className="govuk-link govuk-link--no-underline line-clamp-3 text-left text-(--govuk-link-colour)"
-                          onClick={() =>
-                            document
-                              .getElementById(`entry-${index}`)
-                              ?.scrollIntoView({
-                                block: 'center',
-                                behavior: 'smooth',
-                              })
-                          }
                         >
                           &ldquo;{entry.text}&rdquo;
-                        </button>
+                        </Link>
                       </li>
                     ))}
                   </ul>

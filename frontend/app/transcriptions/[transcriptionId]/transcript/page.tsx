@@ -16,23 +16,16 @@ import { useRenameTranscription } from '@/components/recent-meetings/rename-tran
 import { useSaveMeetingTime } from '@/hooks/use-save-meeting-time'
 import { useSaveTranscription } from '@/hooks/use-save-transcription'
 import { usePanelResize } from '@/hooks/use-panel-resize'
+import { useQAndA } from '@/hooks/use-q-and-a'
 import {
   TranscriptMatch,
   useTranscriptSearch,
 } from '@/hooks/use-transcript-search'
 import {
-  readTranscriptQuestionHash,
-  readTranscriptSearchHash,
-  transcriptSearchHash,
-} from '@/lib/search-privacy'
-import {
-  createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation,
-  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey,
-  listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions,
   getRecordingsForTranscriptionTranscriptionsTranscriptionIdRecordingsGetOptions,
   getTranscriptionTranscriptionsTranscriptionIdGetOptions,
 } from '@/lib/client/@tanstack/react-query.gen'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   ArrowDown,
   Loader2,
@@ -46,7 +39,7 @@ import {
   ArrowUp,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import posthog from 'posthog-js'
 import { Fragment, Ref, use, useEffect, useMemo, useRef, useState } from 'react'
 import { FormProvider, useFieldArray, useForm } from 'react-hook-form'
@@ -63,6 +56,10 @@ export default function TranscriptPage({
 }) {
   const { transcriptionId } = use(params)
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const entryParam = searchParams.get('entry')
+  const entryIndex =
+    entryParam !== null && /^\d+$/.test(entryParam) ? Number(entryParam) : null
   const { data: transcription, isLoading } = useQuery({
     ...getTranscriptionTranscriptionsTranscriptionIdGetOptions({
       path: { transcription_id: transcriptionId },
@@ -73,27 +70,13 @@ export default function TranscriptPage({
         ? 2000
         : false,
   })
-  const { data: questionHistory } = useQuery(
-    listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetOptions({
-      path: { transcription_id: transcriptionId },
-      query: { page_size: 50 },
-    })
-  )
-
   const [isEditing, setIsEditing] = useState(false)
   const [draftTitle, setDraftTitle] = useState('')
-  const [submittedTerm, setSubmittedTerm] = useState('')
-  const [showQAndASidePanel, setShowQAndASidePanel] = useState(false)
-  const [questionId, setQuestionId] = useState<string>()
   const {
     containerRef: transcriptLayoutRef,
     panelStyle: qAndAPanelStyle,
     handleProps,
   } = usePanelResize()
-  const queryClient = useQueryClient()
-  const hasQuestionHistory = questionHistory?.items.find(
-    (item) => item.status !== 'failed'
-  )
 
   const { save: saveTitle, isPending: isSavingTitle } = useRenameTranscription({
     id: transcriptionId,
@@ -269,11 +252,24 @@ export default function TranscriptPage({
     audio.play()
   }
 
-  const [searchTerm, setSearchTerm] = useState('')
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
+  const {
+    searchTerm,
+    setSearchTerm,
+    submittedTerm,
+    questionId,
+    showQAndASidePanel,
+    openQAndASidePanel,
+    closeQAndASidePanel,
+    hasQuestionHistory,
+    ask,
+    retryQuestion,
+    askFailed,
+    search,
+    searchInputRef,
+    shortcutLabel,
+  } = useQAndA(transcriptionId, () => setCurrentMatchIndex(0))
   const currentMatchRef = useRef<HTMLElement | null>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
-  const [shortcutLabel, setShortcutLabel] = useState<string | null>(null)
   const matches = useTranscriptSearch(
     transcription?.dialogue_entries,
     submittedTerm
@@ -290,35 +286,11 @@ export default function TranscriptPage({
   }, [matches])
 
   useEffect(() => {
-    const readHash = () => {
-      const term = readTranscriptSearchHash(window.location.hash)
-      const id = readTranscriptQuestionHash(window.location.hash)
-      setSearchTerm(term)
-      setSubmittedTerm(term.trim())
-      setQuestionId(id)
-      setShowQAndASidePanel(!!id)
-      setCurrentMatchIndex(0)
-    }
-    readHash()
-    window.addEventListener('hashchange', readHash)
-    return () => window.removeEventListener('hashchange', readHash)
-  }, [])
-
-  useEffect(() => {
-    setShortcutLabel(
-      /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
-    )
-
-    const focusSearch = (e: KeyboardEvent) => {
-      const input = searchInputRef.current
-      if (!input || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k')
-        return
-      e.preventDefault()
-      input.select()
-    }
-    window.addEventListener('keydown', focusSearch)
-    return () => window.removeEventListener('keydown', focusSearch)
-  }, [])
+    if (entryIndex === null) return
+    document.getElementById(`entry-${entryIndex}`)?.scrollIntoView({
+      block: 'center',
+    })
+  }, [entryIndex, fields.length])
 
   useEffect(() => {
     currentMatchRef.current?.scrollIntoView({
@@ -327,52 +299,10 @@ export default function TranscriptPage({
     })
   }, [currentMatch, fields])
 
-  const search = (term: string) => {
-    setSearchTerm(term)
-    setSubmittedTerm('')
-    setQuestionId(undefined)
-    setShowQAndASidePanel(false)
-    setCurrentMatchIndex(0)
-    window.history.replaceState(null, '', window.location.pathname)
-  }
-
   const goToMatch = (step: 1 | -1) =>
     setCurrentMatchIndex(
       (index) => (index + step + matches.length) % matches.length
     )
-
-  const { mutate: askQuestion, isError: askFailed } = useMutation(
-    createQuestionAnswerTranscriptionsTranscriptionIdQuestionsPostMutation()
-  )
-
-  const ask = (term: string) =>
-    askQuestion(
-      { path: { transcription_id: transcriptionId }, body: { question: term } },
-      {
-        onSuccess: (qa) => {
-          queryClient.invalidateQueries({
-            queryKey:
-              listQuestionAnswersTranscriptionsTranscriptionIdQuestionsGetQueryKey(
-                { path: { transcription_id: transcriptionId } }
-              ),
-          })
-          // A history click or cleared search since asking wins over this response
-          if (window.location.hash !== transcriptSearchHash(term)) return
-          setQuestionId(qa.id)
-          window.history.replaceState(
-            null,
-            '',
-            transcriptSearchHash(term, qa.id)
-          )
-        },
-      }
-    )
-
-  const retryQuestion = () => {
-    setQuestionId(undefined)
-    window.history.replaceState(null, '', transcriptSearchHash(submittedTerm))
-    ask(submittedTerm)
-  }
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -382,12 +312,7 @@ export default function TranscriptPage({
       if (matches.length) goToMatch(1)
       return
     }
-    setSubmittedTerm(term)
-    setQuestionId(undefined)
     ask(term)
-    setShowQAndASidePanel(true)
-    setCurrentMatchIndex(0)
-    window.history.replaceState(null, '', transcriptSearchHash(term))
   }
 
   const delayedScroll = () =>
@@ -608,10 +533,7 @@ export default function TranscriptPage({
                 historyOnlyVersion={!submittedTerm}
                 goToMatch={goToMatch}
                 showQAndASidePanel={showQAndASidePanel}
-                openQAndASidePanel={() => {
-                  if (!questionId && submittedTerm) ask(submittedTerm)
-                  setShowQAndASidePanel(true)
-                }}
+                openQAndASidePanel={openQAndASidePanel}
                 matches={matches}
                 currentMatchIndex={currentMatchIndex}
                 searchInputRef={searchInputRef}
@@ -628,7 +550,7 @@ export default function TranscriptPage({
             {!isEditing && showQAndASidePanel && (
               <div className="md:hidden">
                 <QAndASidePanel
-                  onClose={() => setShowQAndASidePanel(false)}
+                  onClose={closeQAndASidePanel}
                   submittedTerm={submittedTerm}
                   transcriptionId={transcriptionId}
                   questionId={questionId}
@@ -790,7 +712,7 @@ export default function TranscriptPage({
                   style={qAndAPanelStyle}
                 >
                   <QAndASidePanel
-                    onClose={() => setShowQAndASidePanel(false)}
+                    onClose={closeQAndASidePanel}
                     submittedTerm={submittedTerm}
                     transcriptionId={transcriptionId}
                     focusable

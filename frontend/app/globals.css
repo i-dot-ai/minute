@@ -3,12 +3,6 @@
 @import '../styles/govuk.css';
 @import '../styles/public-page.css';
 
-@media (min-width: 1670px) {
-  .govuk-width-container--with-search-panel {
-    margin-left: calc(50vw - 600px - 105px);
-  }
-}
-
 .govuk-button:focus:not(:active):not(:hover),
 .govuk-button:focus,
 .govuk-button {
@@ -795,4 +789,40 @@ html body[data-scroll-locked] {
 .iai-avatar--inverse {
   color: var(--govuk-brand-colour);
   background-color: var(--govuk-inverse-text-colour);
+}
+
+.panel-resize-handle {
+  position: relative;
+  z-index: 10;
+  display: none;
+  flex-shrink: 0;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  border-right: 1px solid var(--govuk-border-colour);
+  border-left: 1px solid var(--govuk-border-colour);
+  background-color: #f3f3f3;
+}
+
+@media (min-width: 64rem) {
+  .panel-resize-handle {
+    display: block;
+  }
+}
+
+.panel-resize-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0 -12px 0 0;
+}
+
+.panel-resize-handle:hover,
+.panel-resize-handle:active {
+  background-color: var(--govuk-brand-colour);
+}
+
+.panel-resize-handle:focus-visible {
+  background-color: var(--govuk-focus-colour, #fd0);
 }

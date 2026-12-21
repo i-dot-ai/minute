@@ -20,6 +20,7 @@ const QAndASidePanel = ({
   dialogueEntries,
   onPlay,
   askFailed,
+  focusable = false,
   onRetry,
 }: {
   submittedTerm: string
@@ -29,6 +30,7 @@ const QAndASidePanel = ({
   dialogueEntries: DialogueEntry[]
   onPlay?: (time: number) => void
   askFailed?: boolean
+  focusable?: boolean
   onRetry?: () => void
 }) => {
   const { data: questionAnswer, isError: isAnswerError } = useQuery({
@@ -77,10 +79,14 @@ const QAndASidePanel = ({
   return (
     <aside
       aria-label="AI search results"
-      className="govuk-!-padding-4 govuk-!-padding-right-6 min-h-full border-l border-(--govuk-border-colour) bg-[#f3f3f3]"
+      className="govuk-!-padding-4 govuk-!-padding-right-6 min-h-full border-l border-(--govuk-border-colour) bg-[#f3f3f3] md:border-l-0"
     >
       <div className="flex items-start justify-between">
-        <h2 className="govuk-heading-m !flex items-center gap-2">
+        <h2
+          className="govuk-heading-m !flex items-center gap-2"
+          id={focusable ? 'ai-summary-title' : undefined}
+          tabIndex={focusable ? -1 : undefined}
+        >
           {submittedTerm ? (
             <>
               <Wand2Icon className="size-5" />

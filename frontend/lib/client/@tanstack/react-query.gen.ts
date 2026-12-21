@@ -13,6 +13,7 @@ import {
   addMemberRolesOrganisationsOrgIdMembersUserIdRolesPost,
   addOrgMemberOrganisationsOrgIdMembersPost,
   archiveOrgOrganisationsOrgIdDelete,
+  createApiTokenUsersMeApiTokensPost,
   createMinuteTranscriptionTranscriptionIdMinutesPost,
   createMinuteVersionMinutesMinuteIdVersionsPost,
   createOrgOrganisationsPost,
@@ -43,6 +44,7 @@ import {
   getUserTemplateUserTemplatesTemplateIdGet,
   getUserUsersMeGet,
   healthcheckHealthcheckGet,
+  listApiTokensUsersMeApiTokensGet,
   listAssignableRolesOrganisationsOrgIdAssignableRolesGet,
   listMinutesForTranscriptionTranscriptionTranscriptionIdMinutesGet,
   listMinuteVersionsMinutesMinuteIdVersionsGet,
@@ -54,6 +56,7 @@ import {
   removeMemberRoleOrganisationsOrgIdMembersUserIdRolesRoleNameDelete,
   removeOrgMemberOrganisationsOrgIdMembersUserIdDelete,
   retryTranscriptionTranscriptionsTranscriptionIdRetryPost,
+  revokeApiTokenUsersMeApiTokensTokenIdDelete,
   saveTranscriptionTranscriptionsTranscriptionIdPatch,
   searchTranscriptionsTranscriptionsSearchGet,
   updateDataRetentionUsersDataRetentionPatch,
@@ -71,6 +74,9 @@ import type {
   ArchiveOrgOrganisationsOrgIdDeleteData,
   ArchiveOrgOrganisationsOrgIdDeleteError,
   ArchiveOrgOrganisationsOrgIdDeleteResponse,
+  CreateApiTokenUsersMeApiTokensPostData,
+  CreateApiTokenUsersMeApiTokensPostError,
+  CreateApiTokenUsersMeApiTokensPostResponse,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostData,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostError,
   CreateMinuteTranscriptionTranscriptionIdMinutesPostResponse,
@@ -154,6 +160,9 @@ import type {
   GetUserUsersMeGetError,
   GetUserUsersMeGetResponse,
   HealthcheckHealthcheckGetData,
+  ListApiTokensUsersMeApiTokensGetData,
+  ListApiTokensUsersMeApiTokensGetError,
+  ListApiTokensUsersMeApiTokensGetResponse,
   ListAssignableRolesOrganisationsOrgIdAssignableRolesGetData,
   ListAssignableRolesOrganisationsOrgIdAssignableRolesGetError,
   ListAssignableRolesOrganisationsOrgIdAssignableRolesGetResponse,
@@ -184,6 +193,9 @@ import type {
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostData,
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostError,
   RetryTranscriptionTranscriptionsTranscriptionIdRetryPostResponse,
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteData,
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteError,
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponse,
   SaveTranscriptionTranscriptionsTranscriptionIdPatchData,
   SaveTranscriptionTranscriptionsTranscriptionIdPatchError,
   SaveTranscriptionTranscriptionsTranscriptionIdPatchResponse,
@@ -242,6 +254,88 @@ const createQueryKey = <TOptions extends Options>(
     params.query = options.query
   }
   return [params]
+}
+
+export const listApiTokensUsersMeApiTokensGetQueryKey = (
+  options?: Options<ListApiTokensUsersMeApiTokensGetData>
+) => createQueryKey('listApiTokensUsersMeApiTokensGet', options)
+
+/**
+ * List Api Tokens
+ */
+export const listApiTokensUsersMeApiTokensGetOptions = (
+  options?: Options<ListApiTokensUsersMeApiTokensGetData>
+) =>
+  queryOptions<
+    ListApiTokensUsersMeApiTokensGetResponse,
+    ListApiTokensUsersMeApiTokensGetError,
+    ListApiTokensUsersMeApiTokensGetResponse,
+    ReturnType<typeof listApiTokensUsersMeApiTokensGetQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await listApiTokensUsersMeApiTokensGet({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      })
+      return data
+    },
+    queryKey: listApiTokensUsersMeApiTokensGetQueryKey(options),
+  })
+
+/**
+ * Create Api Token
+ */
+export const createApiTokenUsersMeApiTokensPostMutation = (
+  options?: Partial<Options<CreateApiTokenUsersMeApiTokensPostData>>
+): UseMutationOptions<
+  CreateApiTokenUsersMeApiTokensPostResponse,
+  CreateApiTokenUsersMeApiTokensPostError,
+  Options<CreateApiTokenUsersMeApiTokensPostData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    CreateApiTokenUsersMeApiTokensPostResponse,
+    CreateApiTokenUsersMeApiTokensPostError,
+    Options<CreateApiTokenUsersMeApiTokensPostData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await createApiTokenUsersMeApiTokensPost({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      })
+      return data
+    },
+  }
+  return mutationOptions
+}
+
+/**
+ * Revoke Api Token
+ */
+export const revokeApiTokenUsersMeApiTokensTokenIdDeleteMutation = (
+  options?: Partial<Options<RevokeApiTokenUsersMeApiTokensTokenIdDeleteData>>
+): UseMutationOptions<
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponse,
+  RevokeApiTokenUsersMeApiTokensTokenIdDeleteError,
+  Options<RevokeApiTokenUsersMeApiTokensTokenIdDeleteData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    RevokeApiTokenUsersMeApiTokensTokenIdDeleteResponse,
+    RevokeApiTokenUsersMeApiTokensTokenIdDeleteError,
+    Options<RevokeApiTokenUsersMeApiTokensTokenIdDeleteData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await revokeApiTokenUsersMeApiTokensTokenIdDelete({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      })
+      return data
+    },
+  }
+  return mutationOptions
 }
 
 export const healthcheckHealthcheckGetQueryKey = (

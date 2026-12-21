@@ -1,6 +1,7 @@
 locals {
-  backend_port  = 8080
-  frontend_port = 8081
+  backend_port               = 8080
+  frontend_port              = 8081
+  sso_listener_rule_priority = 100
 
   MAX_LLM_PROCESSES   = terraform.workspace == "prod" ? 8 : 4
   STT_MAX_CONCURRENCY = terraform.workspace == "prod" ? 4 : 2
@@ -95,7 +96,7 @@ module "frontend" {
   # checkov:skip=CKV_SECRET_4:Skip secret check as these have to be used within the Github Action
   name = "${local.name}-frontend"
   # source = "../../i-dot-ai-core-terraform-modules//modules/infrastructure/ecs" # For testing local changes
-  source                       = "git::https://github.com/i-dot-ai/i-dot-ai-core-terraform-modules.git//modules/infrastructure/ecs?ref=v11.0.0-ecs"
+  source                       = "git::https://github.com/i-dot-ai/i-dot-ai-core-terraform-modules.git//modules/infrastructure/ecs?ref=v12.1.0-ecs"
   image_tag                    = var.image_tag
   ecr_repository_uri           = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com/minute-frontend"
   vpc_id                       = data.terraform_remote_state.vpc.outputs.vpc_id
@@ -107,6 +108,7 @@ module "frontend" {
   ecs_cluster_id               = data.terraform_remote_state.platform.outputs.ecs_cluster_id
   ecs_cluster_name             = data.terraform_remote_state.platform.outputs.ecs_cluster_name
   create_listener              = true
+  listener_rule_priority       = local.sso_listener_rule_priority
   certificate_arn              = data.terraform_remote_state.universal.outputs.certificate_arn
   target_group_name_override   = "minute-frontend-${var.env}-tg"
   task_additional_iam_policies = {}

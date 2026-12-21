@@ -59,3 +59,21 @@ async def test_local_object_size_measures_file_and_propagates_missing(monkeypatc
     assert await local.LocalStorageService.get_object_size("original.wav") == len(b"original")
     with pytest.raises(FileNotFoundError):
         await local.LocalStorageService.get_object_size("missing.wav")
+
+
+@pytest.mark.asyncio
+async def test_presigning_uses_public_endpoint_but_storage_uses_internal_endpoint(monkeypatch):
+    from urllib.parse import urlsplit
+
+    monkeypatch.setattr(s3.settings, "ENVIRONMENT", "local")
+    monkeypatch.setattr(s3.settings, "USE_MINISTACK", True)
+    monkeypatch.setattr(s3.settings, "MINISTACK_URL", "http://ministack:4566")
+    monkeypatch.setattr(s3.settings, "MINISTACK_PUBLIC_URL", "http://localhost:4566")
+    monkeypatch.setattr(s3.settings, "DATA_S3_BUCKET", "bucket")
+
+    upload = await s3.S3StorageService.generate_presigned_url_put_object("recording.mp3", 3600)
+    download = await s3.S3StorageService.generate_presigned_url_get_object("recording.mp3", "meeting.mp3", 3600)
+    assert urlsplit(upload).netloc == urlsplit(download).netloc == "localhost:4566"
+    assert urlsplit(upload).query
+    async with s3._create_boto3_s3_client() as client:  # noqa: SLF001 # Check internal vs external routing, no network I/O.
+        assert client.meta.endpoint_url == "http://ministack:4566"

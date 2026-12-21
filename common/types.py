@@ -156,6 +156,21 @@ class GetUserResponse(BaseModel):
     default_template_name: str | None = None
 
 
+class ApiTokenCreateRequest(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class ApiTokenResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    created_datetime: datetime
+    expires_at: datetime
+
+
+class ApiTokenCreateResponse(ApiTokenResponse):
+    token: str
+
+
 class MyPermissionsResponse(BaseModel):
     permissions: list[Permission]
 

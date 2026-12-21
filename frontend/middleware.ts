@@ -1,4 +1,4 @@
-import { API_PROXY_PATH } from '@/lib/api-proxy-path'
+import { API_PROXY_PATH, EXTERNAL_API_PATH } from '@/lib/api-proxy-path'
 import { NextRequest, NextResponse } from 'next/server'
 import { type UserAuthorisationResult } from '@i-dot-ai-npm/utilities-auth'
 import { parseAuthToken } from './utils/auth'
@@ -27,8 +27,8 @@ function applySecurityHeaders(req: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' data:",
-    `media-src 'self' blob: https://*.s3.amazonaws.com https://*.s3.${process.env.AWS_REGION ?? 'eu-west-2'}.amazonaws.com`,
-    `connect-src 'self' https://eu.i.posthog.com https://eu-assets.i.posthog.com https://*.s3.amazonaws.com https://*.s3.${process.env.AWS_REGION ?? 'eu-west-2'}.amazonaws.com`,
+    `media-src 'self' blob: https://*.s3.amazonaws.com https://*.s3.${process.env.AWS_REGION ?? 'eu-west-2'}.amazonaws.com${isDev ? ' http://localhost:4566' : ''}`,
+    `connect-src 'self' https://eu.i.posthog.com https://eu-assets.i.posthog.com https://*.s3.amazonaws.com https://*.s3.${process.env.AWS_REGION ?? 'eu-west-2'}.amazonaws.com${isDev ? ' http://localhost:4566' : ''}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -48,6 +48,26 @@ function applySecurityHeaders(req: NextRequest) {
 export async function middleware(req: NextRequest) {
   try {
     const { pathname } = req.nextUrl
+
+    if (
+      pathname === EXTERNAL_API_PATH ||
+      pathname.startsWith(`${EXTERNAL_API_PATH}/`)
+    ) {
+      const headers = new Headers(req.headers)
+      for (const name of [
+        'cookie',
+        'x-amzn-oidc-data',
+        'x-amzn-oidc-identity',
+        'x-amzn-oidc-accesstoken',
+      ]) {
+        headers.delete(name)
+      }
+      // Retain the prefix so the backend enforces bearer auth even in local mode.
+      return NextResponse.rewrite(
+        new URL(pathname + req.nextUrl.search, process.env.BACKEND_HOST),
+        { request: { headers } }
+      )
+    }
 
     // Check if the requested path is public
     if (PUBLIC_PATHS.some((path) => pathname.startsWith(path))) {

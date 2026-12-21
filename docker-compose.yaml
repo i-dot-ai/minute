@@ -219,6 +219,10 @@ services:
       - ./ministack-setup.sh:/etc/localstack/init/ready.d/script.sh
     environment:
       - AWS_DEFAULT_REGION=eu-west-2
+      # Presigned URLs are verified by MiniStack; match the SDK's local-only credentials.
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_SESSION_TOKEN=
     healthcheck:
       test: ["CMD", "test", "-f", "/ready.txt"]
       interval: 1m30s

@@ -129,6 +129,11 @@ export default function ProfilePage() {
               <h1 className="govuk-heading-l" id="your-account-title">
                 Your account
               </h1>
+              <p className="govuk-body">
+                <Link href="/profile/api-tokens" className="govuk-link">
+                  Manage API tokens
+                </Link>
+              </p>
               {user ? (
                 <>
                   {isEditing ? (

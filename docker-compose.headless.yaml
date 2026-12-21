@@ -1,0 +1,16 @@
+# Opt-in local S3 flow: docker compose -f docker-compose.yaml -f docker-compose.headless.yaml up --build
+services:
+  backend:
+    ports: !override
+      - "127.0.0.1:${MINUTE_BACKEND_PORT:-8082}:8080"
+    environment:
+      - STORAGE_SERVICE_NAME=s3
+      - USE_MINISTACK=true
+      - MINISTACK_PUBLIC_URL=http://localhost:4566
+  frontend:
+    ports: !override
+      - "127.0.0.1:${MINUTE_FRONTEND_PORT:-3001}:3000"
+  worker:
+    environment:
+      - STORAGE_SERVICE_NAME=s3
+      - USE_MINISTACK=true

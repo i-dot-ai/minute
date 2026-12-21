@@ -35,6 +35,8 @@ concurrency:
   group: minute-release-${{ github.event_name == 'workflow_dispatch' && inputs.environment || ((startsWith(github.ref_name, 'release-dev-') || startsWith(github.ref_name, 'release-temporal-server-dev-')) && 'dev' || 'preprod') }}
   cancel-in-progress: false
 
+# Set the Actions variable USE_SELF_HOSTED_RUNNERS to "false" to use GitHub-hosted runners.
+# When unset, releases retain the existing self-hosted runner behaviour.
 jobs:
   set-vars:
     runs-on: ubuntu-latest
@@ -149,6 +151,7 @@ jobs:
 
   start-runner:
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/start-runner.yml@main
+    if: vars.USE_SELF_HOSTED_RUNNERS != 'false'
     needs: set-vars
     permissions:
       id-token: write
@@ -165,7 +168,13 @@ jobs:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
 
   apply-infra:
-    if: ${{ !cancelled() && needs.set-vars.result == 'success' && needs.start-runner.result == 'success' && ((needs.set-vars.outputs.component == 'app' && needs.build-app.result == 'success') || (needs.set-vars.outputs.component == 'temporal-server' && needs.build-temporal.result == 'success' && needs.build-temporal-admin.result == 'success')) }}
+    if: >-
+      ${{ !cancelled() &&
+          needs.set-vars.result == 'success' &&
+          (needs.start-runner.result == 'success' ||
+           (vars.USE_SELF_HOSTED_RUNNERS == 'false' && needs.start-runner.result == 'skipped')) &&
+          ((needs.set-vars.outputs.component == 'app' && needs.build-app.result == 'success') ||
+           (needs.set-vars.outputs.component == 'temporal-server' && needs.build-temporal.result == 'success' && needs.build-temporal-admin.result == 'success')) }}
     needs:
       - set-vars
       - start-runner
@@ -178,7 +187,8 @@ jobs:
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/apply-terraform.yml@main
     with:
       APP_NAME: ${{ needs.set-vars.outputs.app-name }}
-      RUNNER_LABEL: ${{ needs.start-runner.outputs.label }}
+      RUNNER_LABEL: ${{ vars.USE_SELF_HOSTED_RUNNERS == 'false' && 'ubuntu-latest' || needs.start-runner.outputs.label }}
+      USE_SELF_HOSTED_RUNNERS: ${{ vars.USE_SELF_HOSTED_RUNNERS != 'false' }}
       ENVIRONMENT: ${{ needs.set-vars.outputs.environment }}
       ECR_REPO: ${{ needs.set-vars.outputs.component == 'temporal-server' && 'minute-temporal' || needs.set-vars.outputs.ecr-repo }}
       INFRASTRUCTURE_FOLDER: ${{ needs.set-vars.outputs.infrastructure-folder }}
@@ -221,7 +231,7 @@ jobs:
       id-token: write
       contents: read
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/stop-runner.yml@main
-    if: needs.start-runner.outputs.use-persisted == 0 && always()
+    if: ${{ always() && vars.USE_SELF_HOSTED_RUNNERS != 'false' && needs.start-runner.outputs.use-persisted == 0 }}
     with:
       RUNNER_LABEL: ${{ needs.start-runner.outputs.label }}
       EC2_INSTANCE_ID: ${{ needs.start-runner.outputs.ec2-instance-id }}

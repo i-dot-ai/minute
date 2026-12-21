@@ -66,9 +66,8 @@ export function DeleteMinuteButton({
         className="govuk-link link--warning govuk-!-font-size-16"
         onClick={() => setOpen(true)}
         disabled={disabled}
-        id="tour-delete-summary"
       >
-        Delete summary
+        Delete <span className="sm:sr-only xl:not-sr-only">summary</span>
       </button>
       <AlertDialog open={open} onOpenChange={handleOpenChange}>
         <AlertDialogContent>

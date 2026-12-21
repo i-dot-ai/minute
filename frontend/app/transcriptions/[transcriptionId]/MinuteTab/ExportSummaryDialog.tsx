@@ -46,7 +46,7 @@ export const ExportSummaryDialog = ({
     <Dialog open={open} onOpenChange={setOpen}>
       <button
         type="button"
-        className="govuk-button govuk-button--secondary"
+        className="govuk-button govuk-button--secondary govuk-!-margin-0"
         disabled={disabled || !exportState}
         onClick={() => setOpen(true)}
         id="tour-export-summary"

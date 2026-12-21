@@ -123,11 +123,20 @@ test.describe('moments', () => {
     await searchBox.fill('fridays')
     await searchBox.press('Enter')
 
-    await panel
-      .getByRole('button', { name: meeting1.dialogue_entries![1].text })
-      .click()
+    const quote = panel.getByRole('link', {
+      name: meeting1.dialogue_entries![1].text,
+    })
+    await expect(quote).toHaveAttribute(
+      'href',
+      `/transcriptions/${meeting1.id}/transcript?entry=1#search-match?text=fridays&question=question-1`
+    )
+    await quote.click()
 
+    await expect(page).toHaveURL(
+      /\/transcript\?entry=1#search-match\?text=fridays&question=question-1$/
+    )
     await expect(page.locator('#entry-1')).toBeInViewport()
+    await expect(panel.getByText('Students skip on Fridays.')).toBeVisible()
   })
 
   test('duplicate and out of range citations are dropped', async ({ page }) => {
@@ -278,6 +287,32 @@ test.describe('reloading', () => {
     expect(posts).toHaveLength(0)
   })
 
+  test('a reload after opening a moment keeps the question and entry', async ({
+    page,
+  }) => {
+    const searchBox = page.getByLabel('Search or ask a question')
+    const panel = page.getByRole('complementary', { name: 'AI search results' })
+    await searchBox.fill('fridays')
+    await searchBox.press('Enter')
+    await panel
+      .getByRole('link', { name: meeting1.dialogue_entries![1].text })
+      .click()
+    await expect(page).toHaveURL(
+      /\/transcript\?entry=1#search-match\?text=fridays&question=question-1$/
+    )
+
+    const posts: Request[] = []
+    page.on('request', (request) => {
+      if (isQuestionPost(request)) posts.push(request)
+    })
+    await page.reload()
+
+    await expect(searchBox).toHaveValue('fridays')
+    await expect(panel.getByText('Students skip on Fridays.')).toBeVisible()
+    await expect(page.locator('#entry-1')).toBeInViewport()
+    expect(posts).toHaveLength(0)
+  })
+
   test('a reload without a question keeps the panel closed until it is opened', async ({
     page,
   }) => {
@@ -345,7 +380,9 @@ test.describe('question history', () => {
   }) => {
     const searchBox = page.getByLabel('Search or ask a question')
     const panel = page.getByRole('complementary', { name: 'AI search results' })
-    const historyLinks = panel.getByRole('link')
+    const historyLinks = panel.getByRole('link', {
+      name: /^(fridays|Past question [1-6])$/,
+    })
     await searchBox.fill('fridays')
     await searchBox.press('Enter')
 

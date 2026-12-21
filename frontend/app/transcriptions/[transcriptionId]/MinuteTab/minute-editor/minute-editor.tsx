@@ -4,7 +4,7 @@ import SimpleEditor from '@/app/transcriptions/[transcriptionId]/MinuteTab/compo
 import { formatMeetingTime } from '@/components/audio/meeting-time-field'
 import { ProcessingCard } from '@/components/processing-card'
 import { useNow } from '@/hooks/use-now'
-import { citationRegex, citationRegexWithSpace } from '@/lib/citationRegex'
+import { citationRegexWithSpace } from '@/lib/citationRegex'
 import {
   getIsStalled,
   getRemainingMinutes,
@@ -63,9 +63,6 @@ export type MinuteEditState = {
   showEditActions: boolean
   isEditable: boolean
   setIsEditable: (editable: boolean) => void
-  hasCitations: boolean
-  hideCitations: boolean
-  toggleHideCitations: () => void
   onSuccess: () => void
   onSave: () => void
   onCancel: () => void
@@ -83,7 +80,6 @@ export function MinuteEditor({
   onEditStateChange?: (state: MinuteEditState | null) => void
 }) {
   const [version, setVersion] = useState(0)
-  const [hideCitations, setHideCitations] = useState(false)
   const [editorResetKey, setEditorResetKey] = useState(0)
   // Snapshot of the version history taken when edit mode starts, so Discard
   // can remove any versions created during the session and restore the
@@ -140,12 +136,6 @@ export function MinuteEditor({
       (htmlContent?.replaceAll(citationRegexWithSpace, '') || '')
     )
   }, [titleAndDateHtml, htmlContent])
-  const hasCitations = useMemo(() => {
-    return !!htmlContent?.match(citationRegex)
-  }, [htmlContent])
-  const toggleHideCitations = useCallback(() => {
-    setHideCitations((h) => !h)
-  }, [])
   const { mutate: saveEdit } = useMutation({
     ...createMinuteVersionMinutesMinuteIdVersionsPostMutation(),
   })
@@ -284,9 +274,6 @@ export function MinuteEditor({
         showEditActions: false,
         isEditable: false,
         setIsEditable: () => {},
-        hasCitations: false,
-        hideCitations: false,
-        toggleHideCitations: () => {},
         onSuccess,
         onSave: () => {},
         onCancel: () => {},
@@ -303,17 +290,12 @@ export function MinuteEditor({
       showEditActions: true,
       isEditable,
       setIsEditable: startEditing,
-      hasCitations,
-      hideCitations,
-      toggleHideCitations,
       onSuccess,
       onSave: form.handleSubmit(onSubmit),
       onCancel,
     })
   }, [
     form,
-    hasCitations,
-    hideCitations,
     isEditable,
     isError,
     isGenerating,
@@ -325,7 +307,6 @@ export function MinuteEditor({
     onSubmit,
     onSuccess,
     startEditing,
-    toggleHideCitations,
     version,
   ])
   if (isLoading) {
@@ -402,7 +383,6 @@ export function MinuteEditor({
               initialContent={minuteVersion.html_content || ''}
               isEditing={isEditable}
               onContentChange={onChange}
-              hideCitations={hideCitations && !isEditable}
             />
           )}
         />

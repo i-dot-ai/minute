@@ -41,13 +41,11 @@ function SimpleEditor({
   onContentChange,
   isEditing,
   currentTranscription,
-  hideCitations,
 }: {
   initialContent: string
   onContentChange: (newContent: string) => void
   isEditing: boolean
   currentTranscription: TranscriptionGetResponse
-  hideCitations: boolean
 }) {
   const {
     citationPopover,
@@ -177,10 +175,7 @@ function SimpleEditor({
             'govuk-!-padding-2 border border-2 border-t-0 border-(--govuk-input-border-colour) bg-white'
         )}
       >
-        <EditorContent
-          editor={editorObject}
-          className={cn('editor-content', hideCitations && 'citations-hidden')}
-        />
+        <EditorContent editor={editorObject} className="editor-content" />
       </div>
 
       {citationPopover && (

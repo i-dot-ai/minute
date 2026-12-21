@@ -51,7 +51,7 @@ module "app_bucket" {
   name          = "${local.name}-data"
   log_bucket    = data.terraform_remote_state.platform.outputs.log_bucket
   kms_key       = data.terraform_remote_state.platform.outputs.kms_key_arn
-  force_destroy = var.env == "dev" ? true : false
+  force_destroy = var.env == "development" ? true : false
 
   default_policy_document = data.aws_iam_policy_document.app_bucket.json
 

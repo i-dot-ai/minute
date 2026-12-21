@@ -222,19 +222,5 @@ ifeq ($(INFRASTRUCTURE_FOLDER),terraform-temporal)
 	python3 temporal-admin/run_task.py namespace
 endif
 
-## Release app
-# Note: `env` falls back to `default` above for the terraform targets (that is a real
-# terraform workspace). A release has no such fallback -- deploying needs an explicit
-# environment, otherwise you tag `release-default-*`, which no workflow matches.
-.PHONY: release release-temporal-server
-RELEASE_PR := $(pr)
-export RELEASE_PR
-release release-temporal-server:
-	@if [ "$(env)" = "default" ]; then \
-		printf '\033[0;31mrelease needs an explicit environment, e.g. `make release env=dev`\033[0m\n'; \
-		exit 1; \
-	fi
-	bash ./release.sh $(env) $(if $(filter release-temporal-server,$@),temporal-server,app)
-
 generate_api_types:
 	cd frontend && npm run openapi-ts

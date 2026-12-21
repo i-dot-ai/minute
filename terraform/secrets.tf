@@ -72,8 +72,8 @@ locals {
     }
   ]
 
-  # Secrets that should only be created in prod (not present in dev/preprod).
-  prod_only_env_secrets = terraform.workspace == "prod" ? [
+  # Secrets that should only be created in production.
+  production_only_env_secrets = terraform.workspace == "production" ? [
     {
       name  = "AZURE_SPEECH_FALLBACK_1_KEY"
       value = "placeholder" # Update value in SSM - Do not hardcode
@@ -92,7 +92,7 @@ locals {
     },
   ] : []
 
-  all_env_secrets = concat(local.env_secrets, local.prod_only_env_secrets)
+  all_env_secrets = concat(local.env_secrets, local.production_only_env_secrets)
 
   # Per-service secret allow-lists: which of the secrets above each service is injected with, and
   # (via terraform/iam.tf) granted SSM read on.

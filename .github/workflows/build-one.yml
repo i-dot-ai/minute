@@ -36,6 +36,7 @@ concurrency:
 
 jobs:
   set-vars:
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -67,7 +68,7 @@ jobs:
         uses: i-dot-ai/i-dot-ai-core-github-actions/.github/actions/authenticate-aws@main
         with:
           APP_NAME: ${{ steps.export.outputs.app-name }}
-          ENVIRONMENT: prod
+          ENVIRONMENT: development
           AWS_REGION: ${{ secrets.AWS_REGION }}
           AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
       - name: Check for existing release image
@@ -78,7 +79,7 @@ jobs:
         run: bash .github/scripts/image-exists.sh
 
   start-runner:
-    if: needs.set-vars.outputs.image-exists == 'false'
+    if: github.ref_name == 'main' && needs.set-vars.outputs.image-exists == 'false'
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/start-runner.yml@main
     needs: set-vars
     permissions:
@@ -86,6 +87,7 @@ jobs:
     with:
       EC2_INSTANCE_TYPE: ${{ needs.set-vars.outputs.ec2-instance-type }}
       RUNNER_SIZE: ${{ needs.set-vars.outputs.runner-size }}
+      ENVIRONMENT: development
       USE_OIDC: true
     secrets:
       AWS_GITHUBRUNNER_USER_ACCESS_KEY: ${{ secrets.AWS_GITHUBRUNNER_USER_ACCESS_KEY }}
@@ -95,6 +97,7 @@ jobs:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
 
   build-image:
+    if: github.ref_name == 'main'
     needs:
       - set-vars
       - start-runner
@@ -109,6 +112,7 @@ jobs:
       DOCKER_BUILD_INSTANCE: ${{ needs.set-vars.outputs.docker-build-instance }}
       SERVICE: ${{ inputs.service }}
       COMMIT_HASH: ${{ inputs.image_tag }}
+      ENVIRONMENT: development
       USE_OIDC: true
     secrets:
       AWS_GITHUBRUNNER_PAT: ${{ secrets.AWS_GITHUBRUNNER_PAT}}
@@ -118,7 +122,7 @@ jobs:
 
   stop-runner:
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/stop-runner.yml@main
-    if: needs.start-runner.outputs.use-persisted == 0 && always()
+    if: ${{ always() && github.ref_name == 'main' && needs.start-runner.outputs.use-persisted == 0 }}
     needs:
       - set-vars
       - start-runner
@@ -128,6 +132,7 @@ jobs:
     with:
       RUNNER_LABEL: ${{ needs.start-runner.outputs.label }}
       EC2_INSTANCE_ID: ${{ needs.start-runner.outputs.ec2-instance-id }}
+      ENVIRONMENT: development
       USE_OIDC: true
     secrets:
       AWS_GITHUBRUNNER_USER_ACCESS_KEY: ${{ secrets.AWS_GITHUBRUNNER_USER_ACCESS_KEY }}

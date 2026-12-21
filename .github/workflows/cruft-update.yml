@@ -10,6 +10,7 @@ on:
 
 jobs:
   check_for_update:
+    if: github.ref_name == 'main'
     permissions:
       contents: write
       pull-requests: write

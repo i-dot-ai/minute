@@ -3,3 +3,4 @@ pyannote-audio==4.2.0
 torch==2.15.0
 torchaudio==2.11.1
 torchcodec==1.0.0
+silero-vad==6.3

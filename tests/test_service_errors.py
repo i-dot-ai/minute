@@ -5,7 +5,7 @@ import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeoutError
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from common.services.errors import is_transient
+from common.services.errors import RetryableError, is_transient
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 408, 409, 429, 500, 503])
@@ -28,6 +28,7 @@ def test_transport_and_database_failures_are_retryable():
         EndpointConnectionError(endpoint_url="https://storage.test"),
         ReadTimeoutError(endpoint_url="https://bedrock-runtime.test"),
         OperationalError("SELECT", None, ConnectionError()),
+        RetryableError("model process killed"),
     ):
         assert is_transient(error), type(error).__name__
     assert not is_transient(IntegrityError("INSERT", None, ValueError()))

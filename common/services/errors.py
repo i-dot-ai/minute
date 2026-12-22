@@ -27,6 +27,10 @@ TRANSIENT_AWS_ERROR_CODES = frozenset(
 )
 
 
+class RetryableError(Exception):
+    """A failure that is worth another attempt, raised where no status or error code says so."""
+
+
 def _http_status(error: BaseException) -> int | None:
     """The HTTP status carried by an httpx error."""
     if isinstance(error, httpx.HTTPStatusError):
@@ -40,7 +44,8 @@ def is_transient(error: BaseException) -> bool:
         return status in TRANSIENT_STATUS_CODES or status >= httpx.codes.INTERNAL_SERVER_ERROR
     if isinstance(
         error,
-        ConnectionError
+        RetryableError
+        | ConnectionError
         | TimeoutError
         | httpx.TransportError
         | BotoCoreError

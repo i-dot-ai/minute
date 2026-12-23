@@ -53,6 +53,10 @@ const footerPartial = readFileSync(
   join(publicSiteRoot, 'partials/footer.html'),
   'utf8'
 )
+const serviceNoticePartial = readFileSync(
+  join(publicSiteRoot, 'partials/service-notice.html'),
+  'utf8'
+)
 
 function wrapContent(html) {
   return `<div class="govuk-width-container govuk-main-wrapper">
@@ -76,6 +80,7 @@ function renderPage(title, content) {
     <script>document.body.className += ' js-enabled' + ('noModule' in HTMLScriptElement.prototype ? ' govuk-frontend-supported' : '');</script>
     ${headerPartial}
     <main id="main-content">
+      ${serviceNoticePartial}
       ${content}
     </main>
     ${footerPartial}

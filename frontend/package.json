@@ -46,7 +46,7 @@
     "govuk-frontend": "^6.6.0",
     "html-docx-js-typescript": "^0.1.5",
     "lucide-react": "^0.544.0",
-    "next": "^16.4.1",
+    "next": "^16.5.2",
     "posthog-js": "^1.391.7",
     "posthog-node": "^5.9.1",
     "prosemirror-state": "^1.4.3",
@@ -86,7 +86,7 @@
     "form-data@<=4.0.6": "4.0.7",
     "axios@<1.22.0": "1.22.0",
     "sharp@<0.35.5": "0.35.5",
-    "glob@<14.0.9": "14.0.9",
+    "glob@<15.0.5": "15.0.5",
     "minimatch@<11.0.12": "11.0.12",
     "cross-spawn@<7.1.1": "7.1.1",
     "powershell-utils@<0.2.1": "0.2.1"

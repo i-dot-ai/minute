@@ -13,6 +13,7 @@ permissions: {}
 
 jobs:
   frontend:
+    if: github.ref_name == 'main'
     permissions:
       contents: read
       id-token: write
@@ -21,6 +22,7 @@ jobs:
       image_tag: ${{ inputs.image_tag }}
     secrets: inherit
   backend:
+    if: github.ref_name == 'main'
     permissions:
       contents: read
       id-token: write
@@ -30,6 +32,7 @@ jobs:
       image_tag: ${{ inputs.image_tag }}
     secrets: inherit
   worker:
+    if: github.ref_name == 'main'
     permissions:
       contents: read
       id-token: write

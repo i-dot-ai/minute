@@ -6,7 +6,7 @@ export type StaticMock = {
   status: number
   response: unknown
 }
-// Use urls that mimic prod set up to catch CSP action properly
+// Use urls that mimic the production set up to catch CSP action properly
 export const UPLOAD_URL =
   'https://i-dot-ai-test-minute-data.s3.eu-west-2.amazonaws.com/upload'
 

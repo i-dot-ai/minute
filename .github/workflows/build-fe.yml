@@ -28,9 +28,6 @@ on:
       POSTHOG_API_KEY:
         required: true
 
-env:
-  ECR_REPO_URL: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/minute-frontend
-
 permissions: {}
 
 concurrency:
@@ -40,6 +37,7 @@ concurrency:
 
 jobs:
   set-vars:
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -76,7 +74,7 @@ jobs:
         uses: i-dot-ai/i-dot-ai-core-github-actions/.github/actions/authenticate-aws@main
         with:
           APP_NAME: ${{ steps.export.outputs.app-name }}
-          ENVIRONMENT: prod
+          ENVIRONMENT: development
           AWS_REGION: ${{ secrets.AWS_REGION }}
           AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
       - name: Check for existing release image
@@ -87,7 +85,7 @@ jobs:
         run: bash .github/scripts/image-exists.sh
 
   start-runner:
-    if: needs.set-vars.outputs.image-exists == 'false'
+    if: github.ref_name == 'main' && needs.set-vars.outputs.image-exists == 'false'
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/start-runner.yml@main
     needs: set-vars
     permissions:
@@ -95,6 +93,7 @@ jobs:
     with:
       EC2_INSTANCE_TYPE: ${{ needs.set-vars.outputs.ec2-instance-type }}
       RUNNER_SIZE: ${{ needs.set-vars.outputs.runner-size }}
+      ENVIRONMENT: development
       USE_OIDC: true
     secrets:
       AWS_GITHUBRUNNER_USER_ACCESS_KEY: ${{ secrets.AWS_GITHUBRUNNER_USER_ACCESS_KEY }}
@@ -104,12 +103,15 @@ jobs:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
   
   build-image:
+    if: github.ref_name == 'main'
     needs:
       - set-vars
       - start-runner
     permissions:
       contents: read
       id-token: write
+    env:
+      ECR_REPO_URL: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/minute-frontend
     runs-on: ${{ needs.start-runner.outputs.label }}
     steps:
       - name: Checkout
@@ -124,7 +126,7 @@ jobs:
         with:
             APP_NAME: ${{ needs.set-vars.outputs.app-name }}
             USE_OIDC: true
-            ENVIRONMENT: prod # Looks like it use to default to this anyway
+            ENVIRONMENT: development
             AWS_REGION: ${{ secrets.AWS_REGION }}
             AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
             AWS_GITHUBRUNNER_USER_ACCESS_KEY: ${{ secrets.AWS_GITHUBRUNNER_USER_ACCESS_KEY }}
@@ -150,7 +152,7 @@ jobs:
       - name: Export EFS_MOUNT_PATH
         uses: i-dot-ai/i-dot-ai-core-github-actions/.github/actions/export-parameter@main
         with:
-            PARAMETER_STORE_VAR_NAME: /github-runner-prod/efs-mount-path # defaults to prod??
+            PARAMETER_STORE_VAR_NAME: /github-runner-development/efs-mount-path
             ENVIRONMENT_VAR_NAME: EFS_MOUNT_PATH
 
       - name: Build
@@ -172,7 +174,7 @@ jobs:
 
   stop-runner:
     uses: i-dot-ai/i-dot-ai-core-github-actions/.github/workflows/stop-runner.yml@main
-    if: needs.start-runner.outputs.use-persisted == 0 && always()
+    if: ${{ always() && github.ref_name == 'main' && needs.start-runner.outputs.use-persisted == 0 }}
     needs:
       - set-vars
       - start-runner
@@ -182,6 +184,7 @@ jobs:
     with:
       RUNNER_LABEL: ${{ needs.start-runner.outputs.label }}
       EC2_INSTANCE_ID: ${{ needs.start-runner.outputs.ec2-instance-id }}
+      ENVIRONMENT: development
       USE_OIDC: true
     secrets:
       AWS_GITHUBRUNNER_USER_ACCESS_KEY: ${{ secrets.AWS_GITHUBRUNNER_USER_ACCESS_KEY }}

@@ -22,7 +22,7 @@ variable "domain_name" {
 variable "env" {
   type        = string
   description = "environment"
-  default     = "dev"
+  default     = "development"
 }
 
 variable "project_name" {

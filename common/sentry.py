@@ -27,7 +27,7 @@ def init_sentry() -> None:
         return
 
     sentry_init_opts: dict[str, Any]
-    if settings.ENVIRONMENT == "prod":
+    if settings.ENVIRONMENT == "production":
         sentry_init_opts = {
             "traces_sample_rate": 1.0,
             "profile_session_sample_rate": 0.2,

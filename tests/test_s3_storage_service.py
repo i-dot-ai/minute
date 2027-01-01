@@ -25,7 +25,36 @@ async def test_upload_streams_from_disk(monkeypatch, tmp_path: Path):
 
     await s3.S3StorageService.upload("recording.mp3", path)
 
-    client.upload_file.assert_awaited_once_with(str(path), "bucket", "recording.mp3")
+    client.put_object.assert_awaited_once()
+    kwargs = client.put_object.await_args.kwargs
+    assert (kwargs["Bucket"], kwargs["Key"], kwargs["Body"].name) == ("bucket", "recording.mp3", str(path))
+
+
+@pytest.mark.asyncio
+async def test_download_streams_body_to_disk(monkeypatch, tmp_path: Path):
+    path = tmp_path / "recording.mp3"
+    stream = AsyncMock()
+    stream.__aenter__.return_value = stream
+
+    async def iter_chunks(**_kwargs):
+        for chunk in (b"au", b"dio"):
+            yield chunk
+
+    stream.iter_chunks = iter_chunks
+    client = AsyncMock()
+    client.get_object.return_value = {"Body": stream}
+
+    @asynccontextmanager
+    async def client_context():
+        yield client
+
+    monkeypatch.setattr(s3, "_create_boto3_s3_client", client_context)
+    monkeypatch.setattr(s3.S3StorageService, "DATA_S3_BUCKET", "bucket")
+
+    await s3.S3StorageService.download("recording.mp3", path)
+
+    client.get_object.assert_awaited_once_with(Bucket="bucket", Key="recording.mp3")
+    assert path.read_bytes() == b"audio"
 
 
 @pytest.mark.asyncio

@@ -42,6 +42,8 @@ jobs:
           TRANSCRIPTION_SERVICES='["azure_stt_synchronous"]'
           AZURE_SPEECH_KEY=${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION=${{ secrets.AZURE_SPEECH_REGION }}
+          # CI has no AWS credentials for Bedrock, so the end-to-end run uses the Gemini fallback.
+          LLM_PROVIDER=gemini
           GOOGLE_CLOUD_PROJECT=${{ secrets.GOOGLE_CLOUD_PROJECT }}
           GOOGLE_CLOUD_LOCATION=${{ secrets.GOOGLE_CLOUD_LOCATION }}
           GOOGLE_APPLICATION_CREDENTIALS_BASE64=${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_BASE64 }}

@@ -7,14 +7,6 @@ locals {
       value = module.app_bucket.id
     },
     {
-      name  = "AZURE_OPENAI_ENDPOINT"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "AZURE_OPENAI_API_KEY"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
       name  = "AZURE_SPEECH_KEY"
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
@@ -44,10 +36,6 @@ locals {
     },
     {
       name  = "SENTRY_DSN"
-      value = "placeholder" # Update value in SSM - Do not hardcode
-    },
-    {
-      name  = "AZURE_DEPLOYMENT"
       value = "placeholder" # Update value in SSM - Do not hardcode
     },
     {
@@ -115,9 +103,6 @@ locals {
     "POSTGRES_PASSWORD",
     "SENTRY_DSN",
     "POSTHOG_API_KEY",
-    "AZURE_OPENAI_ENDPOINT",
-    "AZURE_OPENAI_API_KEY",
-    "AZURE_DEPLOYMENT",
     "AZURE_SPEECH_KEY",
     "AZURE_SPEECH_REGION",
     "AZURE_SPEECH_FALLBACK_1_KEY",

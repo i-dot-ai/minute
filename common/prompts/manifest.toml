@@ -1,0 +1,9 @@
+# The live version of each prompt. Every version stays in its folder, so rolling back is a one-line change here.
+# PROMPT_OVERRIDE_<SECTION>_<NAME> (for example PROMPT_OVERRIDE_SYSTEM_MINUTES=v1) overrides an entry.
+
+[system]
+minutes = "v1"
+
+[tasks]
+general = "v1"
+user_template = "v1"

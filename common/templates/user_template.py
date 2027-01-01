@@ -1,120 +1,42 @@
-import markdownify
+"""Minutes from a user's own template, document or form, in one structured call.
 
-from common.database.postgres_models import TemplateType, Transcription, UserTemplate
-from common.format_transcript import transcript_as_speaker_and_utterance
-from common.llm.client import ModelTier, get_chatbot
-from common.prompts import NO_MEETING_DATE_INSTRUCTION, get_transcript_messages
-
-document_prompt = """<task>
-You are an expert meeting minutes writer with extensive experience across various sectors. \
-Your task is to create clear, comprehensive, and well-structured meeting minutes that capture \
-both the essence and important details of the discussion.
-
-Transform the provided meeting content into structured minutes following the template guidelines precisely.
-</task>
-
-<requirements>
-- {no_meeting_date_instruction} If the template asks for the date, write "Shown above".
-- Follow the structure outlined in the <template> section below exactly. \
-Do not add additonal sections if they are not specified.
-- Include as much detail as possible.
-- Follow any style guidelines within the <template> section exactly.
-- Use clear, professional language unless otherwise specified.
-- Ensure proper use of UK government-specific terminology (e.g., "COBR" not "Cobra").
-</requirements>
-
-<template>
-
-{template}
-
-</template>
-
+Code reads the template into a layout (see ``common.templates.user.reader``), builds the reply schema from it and
+renders the Markdown. The template only reaches the model in the task message, under the shared system prompt.
 """
 
+import logging
 
-form_prompt = """
-You are helping to fill out a form based on the provided transcript of a meeting. \
-Answer the current question based only on information found in the document.
+from common.database.postgres_models import Minute, TemplateType, UserTemplate
+from common.prompts.files import prompt_version
+from common.prompts.messages import system_message, transcript_message
+from common.templates.structured_call import generate_structured
+from common.templates.user.prompt import task_message
+from common.templates.user.reader import read_document_template, read_form_template
+from common.templates.user.render import render_user_template
+from common.templates.user.schema import reply_model
 
-<transcript>
-{transcript}
-</transcript>
+logger = logging.getLogger(__name__)
 
-<style_guide>
-{style_guide}
-</style_guide>
-
-<previously_answered_questions>
-{previous_questions}
-</previously_answered_questions>
-
-<current_question>
-{current_question}
-</current_question>
-
-{question_description}
-"""
-
-form_system_prompt = """Instructions:
-- Answer based solely on information in the transcript
-- Follow any specific instructions provided in the question description and style guide
-- If the document doesn't contain relevant information, respond with "Information not found in transcript"
-- If the question asks for the date of the meeting, answer "Shown above" and never work out the date \
-from the transcript. Minute shows the meeting date above the summary, so it stays right if the user changes it
-- Ensure your answer is consistent with previously answered questions
-- Do not repeat information already provided in previous answers unless directly relevant to this question
-- You provide only the direct answer to the question. \
-Do not include conversational phrases like "Sure!", "Here's the answer:", "Based on the document...", \
-or any other preamble. Simply provide the requested information."""
+PROMPTS = ("system.minutes", "tasks.user_template")
 
 
-async def generate_user_template(template: UserTemplate, transcription: Transcription) -> str:
+async def generate_user_template(template: UserTemplate, minute: Minute) -> str:
+    entries = minute.transcription.dialogue_entries or []
     if template.type == TemplateType.DOCUMENT:
-        markdown_template = markdownify.markdownify(template.content, heading_style=markdownify.ATX)
-
-        messages = [
-            {
-                "role": "system",
-                "content": document_prompt.format(
-                    template=markdown_template,
-                    no_meeting_date_instruction=NO_MEETING_DATE_INSTRUCTION,
-                ),
-            },
-            get_transcript_messages(transcription.dialogue_entries or []),
-        ]
-        chatbot = get_chatbot(ModelTier.PRIMARY)
-        return await chatbot.chat(messages)
+        layout = read_document_template(template.content)
     else:
-        qa_pairs: list[tuple[str, str]] = []
-        for question in template.questions:
-            chatbot = get_chatbot(ModelTier.LIGHTWEIGHT)
-            if len(qa_pairs) > 0:
-                previous_questions = "\n\n".join(f"## {q}\n{a}" for (q, a) in qa_pairs)
-            else:
-                previous_questions = "This is the first question."
+        layout = read_form_template(template.content, [(q.title, q.description) for q in template.questions])
+    messages = [system_message(), transcript_message(entries), task_message(layout)]
 
-            if question.description.strip():
-                question_description = f"<question_description>{question.description.strip()}</question_description>"
-            else:
-                question_description = ""
-
-            messages = [
-                {
-                    "role": "user",
-                    "content": form_system_prompt,
-                },
-                {
-                    "role": "user",
-                    "content": form_prompt.format(
-                        transcript=transcript_as_speaker_and_utterance(transcription.dialogue_entries or []),
-                        style_guide=template.content,
-                        previous_questions=previous_questions,
-                        current_question=question.title,
-                        question_description=question_description,
-                    ),
-                },
-            ]
-            resp = await chatbot.chat(messages)
-            qa_pairs.append((question.title, resp))
-
-        return "\n\n".join(f"## {q}\n{a}" for (q, a) in qa_pairs)
+    logger.info(
+        "%s: user template in %s mode, prompt versions %s",
+        minute.id,
+        layout.mode,
+        {key: prompt_version(key) for key in PROMPTS},
+    )
+    return await generate_structured(
+        messages,
+        reply_model(layout),
+        lambda reply: render_user_template(layout, reply, len(entries)),
+        str(minute.id),
+    )

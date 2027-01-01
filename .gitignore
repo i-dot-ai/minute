@@ -132,3 +132,4 @@ strix_runs
 # Python coverage artifacts
 .coverage
 htmlcov/
+docs

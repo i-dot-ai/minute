@@ -1,0 +1,22 @@
+Write the minutes of this meeting.
+
+Capture both the outcomes and the important detail: what was decided, the reasoning behind it,
+the different views put forward, any evidence or data presented, and the concerns raised with how
+they were addressed. Give each topic the space its importance in the meeting deserves. Focus on
+substance rather than a verbatim record, and keep decisions clearly separate from points that
+still need discussion.
+
+For every point, cite the transcript lines that support it.
+{% if agenda %}
+
+The meeting followed this agenda. Use each line, in order, as a discussion item, with the same
+wording. If anything substantial was discussed outside these items, add a final item called
+"Other business" for it.
+<agenda>
+{{ agenda }}
+</agenda>
+{% else %}
+
+There is no agenda. Identify the separate items discussed and list them in the order they came up,
+grouping related discussion under the same item.
+{% endif %}
